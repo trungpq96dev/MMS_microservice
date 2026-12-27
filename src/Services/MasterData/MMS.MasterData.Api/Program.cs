@@ -22,6 +22,10 @@ services.AddScoped<MasterDataEvents>();
 services.AddScoped<ISnapshotSource, MasterDataSnapshot>();
 services.AddEventHandler<UserChanged, UserChangedHandler>();
 
+services.AddSingleton<IMasterExcelCodec, ClosedXmlMasterExcelCodec>();
+services.AddScoped<MasterImportStore>();
+services.AddScoped<MasterDataExcelService>();
+
 var app = builder.Build();
 
 await app.InitializeMmsServiceAsync();

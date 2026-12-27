@@ -1,4 +1,4 @@
-namespace MMS.Requisition;
+namespace MMS.BuildingBlocks;
 
 /// <summary>Một dòng đọc từ Sheet 1 của file Excel Master (giữ số dòng thực để báo lỗi).</summary>
 public sealed record MasterExcelRow(

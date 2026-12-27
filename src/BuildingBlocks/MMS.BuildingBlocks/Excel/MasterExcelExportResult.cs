@@ -1,4 +1,4 @@
-namespace MMS.Requisition;
+namespace MMS.BuildingBlocks;
 
 public sealed record MasterExcelExportResult(byte[] Content, string FileName, string ContentType)
 {

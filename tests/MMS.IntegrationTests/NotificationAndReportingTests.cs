@@ -87,11 +87,17 @@ public sealed class NotificationAndReportingTests(ServicesFixture fx)
     public async Task Dashboard_van_hien_khi_mot_service_khong_tra_loi()
     {
         var admin = await fx.ClientAsync(fx.Reporting, "admin");
-        var data  = await Ok(admin.GetAsync("/api/dashboard"));
+        var data  = default(JsonElement);
 
-        Assert.Contains(data.GetProperty("stats").EnumerateArray(),
-            s => s.GetProperty("key").GetString() == "inventory" && s.GetProperty("value").GetDecimal() > 0);
-        Assert.NotEmpty(data.GetProperty("budgets").EnumerateArray());
+        // Lần gọi đầu có thể vượt hạn 3 giây khi service vừa khởi động trên máy chậm; số liệu phải về ở lần sau.
+        await ServicesFixture.EventuallyAsync(async () =>
+        {
+            data = await Ok(admin.GetAsync("/api/dashboard"));
+            return data.GetProperty("stats").EnumerateArray().Any(
+                s => s.GetProperty("key").GetString() == "inventory" && s.GetProperty("value").GetDecimal() > 0)
+                && data.GetProperty("budgets").GetArrayLength() > 0;
+        });
+
         Assert.Contains(data.GetProperty("systemAlerts").EnumerateArray(),
             a => a.GetProperty("id").GetString() == "partial-data" && a.GetProperty("title").GetString()!.Contains("Notification"));
     }

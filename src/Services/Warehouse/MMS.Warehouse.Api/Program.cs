@@ -1,4 +1,5 @@
 using MMS.Warehousing;
+using MMS.Warehousing.Operations;
 using MMS.Warehousing.Receiving;
 using MMS.Warehousing.Sap;
 
@@ -50,6 +51,14 @@ services.AddScoped<ISapRepository, SapRepository>();
 services.AddSingleton<ISapFileParser, SapFileParser>();
 services.AddScoped<SapReconciliationService>();
 services.AddEventHandler<BudgetTopUpPosted, BudgetTopUpPostedHandler>();
+
+services.AddScoped<IIqcPutAwayRepository, IqcPutAwayRepository>();
+services.AddScoped<IVendorReturnRepository, VendorReturnRepository>();
+services.AddScoped<IStocktakeRepository, StocktakeRepository>();
+services.AddScoped<IqcPutAwayService>();
+services.AddScoped<VendorReturnPosting>();
+services.AddScoped<VendorReturnService>();
+services.AddScoped<StocktakeService>();
 
 services.Configure<PickingOptions>(builder.Configuration.GetSection(PickingOptions.SectionName));
 services.AddHostedService<PickingClaimReaper>();

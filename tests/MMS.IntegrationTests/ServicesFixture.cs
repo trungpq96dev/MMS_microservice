@@ -85,7 +85,9 @@ public sealed class ServicesFixture : IAsyncLifetime
             && await ScalarAsync(IdentityDb, "SELECT COUNT(1) FROM dbo.DepartmentReplicas") == 8
             && await ReadyAsync(RequisitionDb) && await ReadyAsync(WarehouseDb) && await ReadyAsync(ProcurementDb)
             && await ScalarAsync(ProcurementDb, "SELECT COUNT(1) FROM dbo.SupplierReplicas") == 15
-            && await ReadyAsync(NotificationDb));
+            && await ReadyAsync(NotificationDb)
+            // Chưa có bản sao quyền thì mọi request vào Reporting đều bị 403.
+            && await ScalarAsync(ReportingDb, "SELECT COUNT(1) FROM dbo.RolePermissionReplicas") == 10);
     }
 
     private async Task<bool> ReadyAsync(string database) =>

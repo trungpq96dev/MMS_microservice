@@ -1,7 +1,7 @@
 using System.Globalization;
 using ClosedXML.Excel;
 
-namespace MMS.Requisition;
+namespace MMS.BuildingBlocks;
 
 public sealed class ClosedXmlMasterExcelCodec : IMasterExcelCodec
 {

@@ -1,6 +1,6 @@
 # MMS Microservices
 
-Bản microservice của MMS. Đã xong **Phase 0–4**: nền tảng, Gateway, Identity,
+Bản microservice của MMS. Đã xong **Phase 0–5**: nền tảng, Gateway, Identity,
 MasterData, Requisition (yêu cầu xuất, duyệt, ngân sách) Warehouse (tồn kho, picking,
 nhận hàng, QR, đối chiếu SAP), Procurement (PR, PO, kế hoạch tháng, phiếu nhập), Notification (email) và
 Reporting (dashboard, audit).
@@ -95,6 +95,15 @@ phiếu nhập không còn có).
 - **SAP nằm trong Warehouse:** đóng kỳ phải chung transaction với sổ kho. Riêng bổ sung ngân sách đi qua `BudgetTopUpApproved` →
   Requisition → `BudgetTopUpPosted`; bị từ chối thì dòng lệch trở lại chưa xử lý kèm lý do.
 
+## Nghiệp vụ kho và Excel danh mục
+
+- **IQC, put-away, kiểm kê, trả NCC** nằm trong Warehouse (`Operations/`), chung transaction với lô, số dư và sổ cái.
+- **Duyệt kiểm kê** áp phần chênh lệch vào lô, số dư và ghi sổ `Adjustment`. Đếm theo lô nên khi thiếu hàng, hệ thống không biết thùng nào mất:
+  `inventory/reconciliation` báo `excessPackageLots` để người kho xử lý kiện.
+- **Xuất trả NCC** trừ tồn và ghi sổ `ReturnToVendor`. Hàng còn nằm trong kiện thì dòng trả phải có `packageId`.
+- **Excel danh mục:** người dùng và vai trò ở Identity, sáu danh mục còn lại ở MasterData; gateway chia theo đường dẫn. Dòng vừa nạp được phát
+  event như khi sửa tay. Phòng ban và người dùng tham chiếu chéo nhau: nạp phòng ban mới xong, chờ một giây rồi nạp người dùng.
+
 ## Quy tắc
 
 1. Service không đọc database của service khác. Cần dữ liệu thì nghe event và giữ bản sao `*Replicas`.
@@ -110,9 +119,10 @@ phiếu nhập không còn có).
 2. Đặt script vào `Database/` (gồm `02_messaging.sql` và `03_replicas.sql`); đăng ký bản sao bằng `AddReplica<TEvent>("dbo.XReplicas")`.
 3. Khai báo queue và event nó nghe trong `EventTopology`.
 4. Khởi động lại Identity/MasterData một lần với `MMS_Messaging__RepublishSnapshots=true` để service mới có dữ liệu ban đầu.
-5. Thêm route ở Gateway và mở menu trong `frontend/mms-web/src/app/core/migration/migrated-features.ts`.
+5. Thêm route ở Gateway; menu Angular theo quyền của người dùng.
 
 ## Chưa có
 
-- Import/Export Excel danh mục (Phase 5): nút đang ẩn, API trả 501 `NOT_MIGRATED`.
-- API `inventory/stock-inbound` (Angular không dùng); kiểm kê, IQC, put-away, trả NCC (Phase 5).
+- API `inventory/stock-inbound`: Angular không dùng, gateway trả 501 `NOT_MIGRATED`.
+- `FreezeInventory` của phiên kiểm kê chỉ được lưu, chưa chặn xuất nhập (bản gốc cũng vậy).
+- Thử tải, Kubernetes (Phase 6).

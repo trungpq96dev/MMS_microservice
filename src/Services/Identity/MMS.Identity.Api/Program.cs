@@ -35,6 +35,10 @@ services.AddScoped<IdentityEvents>();
 services.AddScoped<ISnapshotSource, IdentitySnapshot>();
 services.AddEventHandler<DepartmentChanged, DepartmentChangedHandler>();
 
+services.AddSingleton<IMasterExcelCodec, ClosedXmlMasterExcelCodec>();
+services.AddScoped<MasterImportStore>();
+services.AddScoped<IdentityExcelService>();
+
 var app = builder.Build();
 
 await app.InitializeMmsServiceAsync();

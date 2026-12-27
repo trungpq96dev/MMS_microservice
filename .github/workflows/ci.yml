@@ -34,7 +34,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
       - run: dotnet build MMS.Microservices.slnx --configuration Release
-      - run: dotnet test tests/MMS.IntegrationTests --configuration Release --no-build
+      - run: |
+          set -o pipefail
+          dotnet test tests/MMS.IntegrationTests --configuration Release --no-build | tee test.log
+      # Annotation đọc được cả khi không đăng nhập GitHub.
+      - if: failure()
+        run: |
+          grep -A12 -E '^\s+Failed ' test.log | awk '/^ +Failed /{if(b)print b; b=$0; next} {b=b " | " $0} END{print b}' \
+            | cut -c1-1500 | head -9 | while read -r line; do echo "::error title=test::$line"; done
 
   frontend:
     runs-on: ubuntu-latest

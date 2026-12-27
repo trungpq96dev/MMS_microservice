@@ -32,6 +32,20 @@ public sealed class MasterDataEvents(IUnitOfWork uow, IOutbox outbox)
     public async Task ChangedAsync<T>(int id, CancellationToken ct) where T : IIntegrationEvent =>
         await outbox.EnqueueAsync((await ReadAsync<T>("WHERE Id = @id", new { id }, ct)).Single(), ct);
 
+    /// <summary>Sau khi import Excel: phát lại mọi dòng có mã nằm trong file.</summary>
+    public async Task ChangedByCodeAsync<T>(string column, IReadOnlyCollection<string> codes, CancellationToken ct)
+        where T : IIntegrationEvent
+    {
+        var rows = await ReadAsync<T>(
+            $"WHERE {column} IN (SELECT value COLLATE DATABASE_DEFAULT FROM OPENJSON(@codes))",
+            new { codes = JsonSerializer.Serialize(codes) }, ct);
+
+        foreach (var row in rows)
+        {
+            await outbox.EnqueueAsync(row, ct);
+        }
+    }
+
     public async Task PublishAllAsync<T>(CancellationToken ct) where T : IIntegrationEvent
     {
         foreach (var row in await ReadAsync<T>("", null, ct))

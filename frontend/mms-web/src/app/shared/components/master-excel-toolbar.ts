@@ -4,7 +4,6 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { toApiError } from '../../core/services/api-error';
-import { MasterExcelMigrated } from '../../core/migration/migrated-features';
 import { LookupsService } from '../../core/services/lookups.service';
 import { MasterExcelEntity, MasterExcelService } from '../../core/services/master-excel.service';
 import { NotificationService } from '../../core/services/notification.service';
@@ -19,7 +18,7 @@ import { MasterImportResultDialog } from './master-import-result-dialog';
   imports: [MatButtonModule, MatIconModule, MatTooltipModule, MatDialogModule],
   template: `
     <div class="excel-actions">
-      @if (migrated && canExport) {
+      @if (canExport) {
         <button
           mat-stroked-button
           type="button"
@@ -32,7 +31,7 @@ import { MasterImportResultDialog } from './master-import-result-dialog';
         </button>
       }
 
-      @if (migrated && canImport) {
+      @if (canImport) {
         <button
           mat-stroked-button
           color="primary"
@@ -77,7 +76,6 @@ export class MasterExcelToolbarComponent {
 
   @ViewChild('fileInput') fileInput?: ElementRef<HTMLInputElement>;
 
-  readonly migrated = MasterExcelMigrated;
   readonly exporting = signal(false);
   readonly importing = signal(false);
 

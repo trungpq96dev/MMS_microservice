@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 
 namespace MMS.BuildingBlocks;
 
@@ -44,6 +45,18 @@ public sealed class ExceptionMiddleware
         {
             // Client ngắt kết nối: không phải lỗi hệ thống.
             _logger.LogDebug("Request {Path} bị client hủy.", context.Request.Path);
+        }
+        catch (SqlException ex) when (ex.Number is 50001 or 50002 or 50003)
+        {
+            // Thủ tục SQL tự ném lỗi nghiệp vụ: 50001 không thấy, 50002 sai trạng thái, 50003 dữ liệu sai.
+            var (status, code) = ex.Number switch
+            {
+                50001 => (404, ErrorCodes.NotFound),
+                50002 => (409, ErrorCodes.InvalidStatusTransition),
+                _     => (422, ErrorCodes.ValidationFailed)
+            };
+
+            await WriteAsync(context, status, code, TitleFor(status), ex.Message, null);
         }
         catch (Exception ex)
         {

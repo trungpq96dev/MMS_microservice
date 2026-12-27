@@ -1,4 +1,3 @@
-import { QrMigrated } from '../../../core/migration/migrated-features';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -107,7 +106,6 @@ export class MaterialListPage {
   readonly canCreate = computed(() => this.auth.hasPermission('Materials.Create'));
   readonly canUpdate = computed(() => this.auth.hasPermission('Materials.Update'));
   readonly canImport = computed(() => this.auth.hasPermission('Materials.Import'));
-  readonly qrMigrated = QrMigrated;
   readonly canExport = computed(() => this.auth.hasPermission('Materials.Export'));
   readonly canEdit = this.canUpdate;
 

@@ -12,7 +12,6 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { RouteRoles } from '../../core/auth/role-permissions';
-import { MigratedRoutes } from '../../core/migration/migrated-features';
 import { RoleLabels } from '../../core/models/auth.models';
 
 interface NavItem {
@@ -379,9 +378,6 @@ export class AdminLayout {
       .map((group) => ({
         ...group,
         items: group.items.filter((item) => {
-          if (!MigratedRoutes.includes(item.route)) {
-            return false;
-          }
           if (loaded && item.permission) {
             return this.auth.hasPermission(item.permission);
           }

@@ -15,7 +15,6 @@
         (imported)="reload()"
       />
 
-      @if (qrMigrated) {
       <button
         mat-stroked-button
         (click)="printAllQr()"
@@ -25,7 +24,6 @@
         <mat-icon>qr_code_2</mat-icon>
         Print QR
       </button>
-      }
 
       @if (canCreate()) {
         <button mat-flat-button color="primary" (click)="create()">
@@ -231,12 +229,10 @@
               <mat-icon>more_vert</mat-icon>
             </button>
             <mat-menu #rowMenu="matMenu">
-              @if (qrMigrated) {
               <button mat-menu-item (click)="printQr(row)">
                 <mat-icon>qr_code_2</mat-icon>
                 <span>Print QR</span>
               </button>
-              }
               @if (canUpdate()) {
                 <button mat-menu-item (click)="edit(row)">
                   <mat-icon>edit</mat-icon>
