@@ -7,12 +7,21 @@ namespace MMS.BuildingBlocks;
 /// <summary>
 /// Distributed lock trên Redis (SET key token NX PX ttl + Lua release an toàn)
 /// để tránh chạy trùng background worker khi scale nhiều instance API (QĐ-39).
+/// Khóa tự gia hạn khi còn được giữ, nên đặt ttl ngắn: tiến trình chết thì nơi khác nhận việc sau tối đa một ttl.
 /// </summary>
 public sealed class RedisDistributedLock : IDistributedLock
 {
     private const string ReleaseScript = """
         if redis.call('GET', KEYS[1]) == ARGV[1] then
             return redis.call('DEL', KEYS[1])
+        else
+            return 0
+        end
+        """;
+
+    private const string RenewScript = """
+        if redis.call('GET', KEYS[1]) == ARGV[1] then
+            return redis.call('PEXPIRE', KEYS[1], ARGV[2])
         else
             return 0
         end
@@ -48,12 +57,14 @@ public sealed class RedisDistributedLock : IDistributedLock
         try
         {
             var acquired = await db.StringSetAsync(fullKey, token, ttl, When.NotExists);
-            return acquired ? new RedisLockHandle(db, fullKey, token, _logger) : null;
+            return acquired ? new RedisLockHandle(db, fullKey, token, ttl, _logger) : null;
         }
         catch (Exception ex)
         {
+            // Hết giờ ở phía này không có nghĩa là Redis chưa đặt khóa: vẫn phải nhả bằng token của mình,
+            // nếu không khóa kẹt lại và mọi nhịp sau im lặng bỏ qua.
             _logger.LogWarning(ex, "Lấy Redis distributed lock lỗi cho {Key}.", fullKey);
-            return NoOpHandle.Instance;
+            return new RedisLockHandle(db, fullKey, token, ttl, _logger);
         }
     }
 
@@ -63,14 +74,40 @@ public sealed class RedisDistributedLock : IDistributedLock
         private readonly string _key;
         private readonly string _token;
         private readonly ILogger _logger;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _renewal;
         private int _disposed;
 
-        public RedisLockHandle(IDatabase db, string key, string token, ILogger logger)
+        public RedisLockHandle(IDatabase db, string key, string token, TimeSpan ttl, ILogger logger)
         {
             _db     = db;
             _key    = key;
             _token  = token;
             _logger = logger;
+            _renewal = RenewAsync(ttl);
+        }
+
+        private async Task RenewAsync(TimeSpan ttl)
+        {
+            using var timer = new PeriodicTimer(ttl / 3);
+            try
+            {
+                while (await timer.WaitForNextTickAsync(_stop.Token))
+                {
+                    try
+                    {
+                        await _db.ScriptEvaluateAsync(
+                            RenewScript, [(RedisKey)_key], [(RedisValue)_token, (long)ttl.TotalMilliseconds]);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Gia hạn Redis lock lỗi cho {Key}; sẽ thử lại.", _key);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
 
         public async ValueTask DisposeAsync()
@@ -80,13 +117,17 @@ public sealed class RedisDistributedLock : IDistributedLock
                 return;
             }
 
+            await _stop.CancelAsync();
+            await _renewal;
+            _stop.Dispose();
+
             try
             {
                 await _db.ScriptEvaluateAsync(ReleaseScript, [(RedisKey)_key], [(RedisValue)_token]);
             }
             catch (Exception ex)
             {
-                _logger.LogDebug(ex, "Nhả Redis lock lỗi cho {Key}.", _key);
+                _logger.LogWarning(ex, "Nhả Redis lock lỗi cho {Key}; khóa tự hết hạn.", _key);
             }
         }
     }

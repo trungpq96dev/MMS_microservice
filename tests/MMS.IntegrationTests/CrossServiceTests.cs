@@ -182,4 +182,19 @@ public sealed class CrossServiceTests(ServicesFixture fx)
         Assert.False(key.TryGetProperty("d", out _));
         Assert.False(key.TryGetProperty("p", out _));
     }
+
+    [Fact]
+    public async Task Khoa_nen_tu_gia_han_khi_con_giu_va_nha_ngay_khi_xong()
+    {
+        var locks = fx.MasterData.Services.GetRequiredService<IDistributedLock>();
+        var ttl   = TimeSpan.FromSeconds(1);
+        var held  = await locks.TryAcquireAsync("test-lock", ttl);
+
+        await Task.Delay(2500);
+        Assert.Null(await locks.TryAcquireAsync("test-lock", ttl));
+
+        await held!.DisposeAsync();
+        await using var next = await locks.TryAcquireAsync("test-lock", ttl);
+        Assert.NotNull(next);
+    }
 }

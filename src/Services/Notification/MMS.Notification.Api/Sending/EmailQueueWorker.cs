@@ -51,7 +51,7 @@ public sealed class EmailQueueWorker : BackgroundService
             try
             {
                 // Nhiều instance thì chỉ một nơi gửi, nếu không người nhận có hai thư giống nhau.
-                await using var lease = await _lock.TryAcquireAsync("email-pump", TimeSpan.FromMinutes(5), stoppingToken);
+                await using var lease = await _lock.TryAcquireAsync("email-pump", TimeSpan.FromSeconds(30), stoppingToken);
                 if (lease is null)
                 {
                     continue;

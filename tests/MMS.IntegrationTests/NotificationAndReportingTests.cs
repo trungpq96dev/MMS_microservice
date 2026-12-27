@@ -42,8 +42,10 @@ public sealed class NotificationAndReportingTests(ServicesFixture fx)
         fx.Mailbox.FailNext(2);
         var id = await SubmittedRequestAsync();
 
-        await Until(fx.NotificationDb,
-            "SELECT COUNT(1) FROM dbo.EmailNotifications WHERE EntityId = @id AND EventType = 'RequestSubmitted' AND Status = 'Sent'", new { id });
+        await ServicesFixture.EventuallyAsync(
+            async () => await fx.ScalarAsync(fx.NotificationDb,
+                "SELECT COUNT(1) FROM dbo.EmailNotifications WHERE EntityId = @id AND EventType = 'RequestSubmitted' AND Status = 'Sent'", new { id }) == 1,
+            () => fx.MailStateAsync(id));
 
         Assert.Single(fx.Mailbox.Sent, m => m.EntityId == id && m.EventType == "RequestSubmitted" && m.ToAddresses.Contains("leader"));
     }

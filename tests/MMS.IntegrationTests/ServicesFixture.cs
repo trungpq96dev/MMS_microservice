@@ -177,15 +177,35 @@ public sealed class ServicesFixture : IAsyncLifetime
         return await connection.ExecuteScalarAsync<int>(sql, args);
     }
 
-    public static async Task EventuallyAsync(Func<Task<bool>> condition)
+    public static async Task EventuallyAsync(Func<Task<bool>> condition, Func<Task<string>>? describe = null)
     {
         var deadline = DateTime.UtcNow.AddSeconds(40);
 
         while (!await condition())
         {
-            Assert.True(DateTime.UtcNow < deadline, "Quá 40 giây mà dữ liệu giữa hai service chưa khớp.");
+            if (DateTime.UtcNow >= deadline)
+            {
+                Assert.Fail("Quá 40 giây mà dữ liệu giữa hai service chưa khớp. " + (describe is null ? "" : await describe()));
+            }
+
             await Task.Delay(100);
         }
+    }
+
+    /// <summary>Trạng thái hàng đợi thư, để biết nghẽn ở đâu khi test hỏng trên CI.</summary>
+    public async Task<string> MailStateAsync(int entityId)
+    {
+        await using var connection = new SqlConnection(_server + ";Database=" + NotificationDb);
+        var rows = await connection.QueryAsync<string>(
+            """
+            SELECT CONCAT(EventType, '/', Status, '/', AttemptCount, '/next ', NextAttemptAt, '/', LEFT(LastError, 80))
+            FROM dbo.EmailNotifications WHERE EntityId = @entityId
+            UNION ALL
+            SELECT CONCAT('all ', Status, '=', COUNT(1)) FROM dbo.EmailNotifications GROUP BY Status
+            """, new { entityId });
+        var redis = await Notification.Services.GetRequiredService<RedisConnectionProvider>().GetDatabaseAsync();
+        var ttl   = redis is null ? null : await redis.KeyTimeToLiveAsync($"mmsms:test:{_suffix}:mms.notification:lock:email-pump");
+        return $"now {DateTime.UtcNow:HH:mm:ss}, lock ttl {ttl}, {string.Join("; ", rows)}";
     }
 
     private void Configure(IWebHostBuilder builder, string database, string queue)
