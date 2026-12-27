@@ -62,6 +62,12 @@ services:
     ports: ['127.0.0.1:16686:16686']
     restart: unless-stopped
 
+  # Hộp thư thử: bắt mọi email, không gửi ra ngoài. Gửi thật thì đặt MAIL_* trong .env.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports: ['127.0.0.1:8025:8025']
+    restart: unless-stopped
+
   identity:
     <<: *service
     build:
@@ -115,6 +121,37 @@ services:
       MMS_Database__ConnectionString: Server=db;Database=MMS_Procurement;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True
       MMS_Jwt__MetadataAddress: http://identity:8080/.well-known/openid-configuration
 
+  notification:
+    <<: *service
+    build:
+      context: .
+      args: { PROJECT: Services/Notification/MMS.Notification.Api, ASSEMBLY: MMS.Notification.Api }
+    environment:
+      <<: *env
+      MMS_Database__ConnectionString: Server=db;Database=MMS_Notification;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True
+      MMS_Jwt__MetadataAddress: http://identity:8080/.well-known/openid-configuration
+      MMS_Mail__Enabled: 'true'
+      MMS_Mail__Host: ${MAIL_HOST:-mailpit}
+      MMS_Mail__Port: ${MAIL_PORT:-1025}
+      MMS_Mail__UseStartTls: ${MAIL_STARTTLS:-false}
+      MMS_Mail__UserName: ${MAIL_USER:-}
+      MMS_Mail__Password: ${MAIL_PASSWORD:-}
+      MMS_Mail__FromAddress: ${MAIL_FROM:-mms-demo@mms.local}
+      MMS_Mail__AppBaseUrl: ${APP_BASE_URL:-http://localhost:8080}
+
+  reporting:
+    <<: *service
+    build:
+      context: .
+      args: { PROJECT: Services/Reporting/MMS.Reporting.Api, ASSEMBLY: MMS.Reporting.Api }
+    environment:
+      <<: *env
+      MMS_Database__ConnectionString: Server=db;Database=MMS_Reporting;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True
+      MMS_Jwt__MetadataAddress: http://identity:8080/.well-known/openid-configuration
+      MMS_Services__Warehouse: http://warehouse:8080
+      MMS_Services__Requisition: http://requisition:8080
+      MMS_Services__Notification: http://notification:8080
+
   gateway:
     build:
       context: .
@@ -125,6 +162,8 @@ services:
       MMS_ReverseProxy__Clusters__requisition__Destinations__d1__Address: http://requisition:8080/
       MMS_ReverseProxy__Clusters__warehouse__Destinations__d1__Address: http://warehouse:8080/
       MMS_ReverseProxy__Clusters__procurement__Destinations__d1__Address: http://procurement:8080/
+      MMS_ReverseProxy__Clusters__notification__Destinations__d1__Address: http://notification:8080/
+      MMS_ReverseProxy__Clusters__reporting__Destinations__d1__Address: http://reporting:8080/
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
     # Không chờ service nào: một service tắt thì phần còn lại vẫn phục vụ.
     restart: unless-stopped

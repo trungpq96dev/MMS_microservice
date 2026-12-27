@@ -122,8 +122,8 @@ export const routes: Routes = [
       {
         path: 'dashboard',
         loadComponent: () =>
-          import('./features/home/home').then((m) => m.HomePage),
-        title: 'Home · MMS',
+          import('./features/dashboard/dashboard').then((m) => m.DashboardPage),
+        title: 'Dashboard · MMS',
       },
       {
         path: 'materials',

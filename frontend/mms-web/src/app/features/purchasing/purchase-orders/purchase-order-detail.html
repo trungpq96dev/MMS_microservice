@@ -190,7 +190,7 @@
           Send to Supplier &amp; Generate QR
         </button>
       }
-      @if (emailMigrated && canWrite() && (po.status === 'Sent' || po.status === 'PartiallyReceived' || po.status === 'Completed')) {
+      @if (canWrite() && (po.status === 'Sent' || po.status === 'PartiallyReceived' || po.status === 'Completed')) {
         <button mat-stroked-button [disabled]="working()" (click)="resendEmail()">
           <mat-icon>outgoing_mail</mat-icon>
           Resend Supplier Email

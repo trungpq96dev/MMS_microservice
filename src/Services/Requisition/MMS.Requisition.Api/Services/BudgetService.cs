@@ -21,6 +21,7 @@ public sealed class BudgetService
     private readonly IUnitOfWork             _uow;
     private readonly ICurrentUser            _currentUser;
     private readonly IAuditService           _audit;
+    private readonly IOutbox _outbox;
     private readonly IDateTimeProvider       _clock;
     private readonly ILogger<BudgetService>  _logger;
 
@@ -31,8 +32,10 @@ public sealed class BudgetService
         ICurrentUser currentUser,
         IAuditService audit,
         IDateTimeProvider clock,
-        ILogger<BudgetService> logger)
+        ILogger<BudgetService> logger,
+        IOutbox outbox)
     {
+        _outbox      = outbox;
         _budgets     = budgets;
         _users       = users;
         _uow         = uow;
@@ -161,7 +164,6 @@ public sealed class BudgetService
 
         var userId = _currentUser.UserId
             ?? throw new UnauthorizedException(ErrorCodes.Unauthorized, "Not authenticated.");
-        var requester = await _users.GetByIdAsync(userId, ct);
 
         var ym = string.IsNullOrWhiteSpace(input.YearMonth)
             ? _clock.UtcNow.ToString("yyyy-MM")
@@ -194,12 +196,19 @@ public sealed class BudgetService
             }
         }
 
-        var id = await _budgets.CreateTopUpRequestAsync(
-            ym, input.DepartmentId, input.CostCenterId, input.WbsCodeId,
-            input.RequestedAmount, input.Reason.Trim(), contactName, contactEmail, userId, ct);
+        return await _uow.ExecuteInTransactionAsync(async innerCt =>
+        {
+            var id = await _budgets.CreateTopUpRequestAsync(
+                ym, input.DepartmentId, input.CostCenterId, input.WbsCodeId,
+                input.RequestedAmount, input.Reason.Trim(), contactName, contactEmail, userId, innerCt);
 
-        // Email báo đầu mối ngân sách thuộc Notification service (Phase 4).
-        return new BudgetTopUpRequestResultDto(id, ym, contactName, contactEmail, input.RequestedAmount, false);
+            await _outbox.EnqueueAsync(new BudgetTopUpRequested(
+                id, ym, scopeLabel, input.RequestedAmount, input.Reason.Trim(), contactEmail,
+                new EventActor(_currentUser.UserId, _currentUser.UserName)), innerCt);
+
+            // true nghĩa là thư đã vào hàng đợi; Notification lo phần gửi và thử lại.
+            return new BudgetTopUpRequestResultDto(id, ym, contactName, contactEmail, input.RequestedAmount, true);
+        }, cancellationToken: ct);
     }
 
     public async Task AssignIssueRequestCostTrackingAsync(

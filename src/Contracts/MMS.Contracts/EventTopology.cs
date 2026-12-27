@@ -11,6 +11,8 @@ public static class EventTopology
     public const string RequisitionQueue = "mms.requisition";
     public const string WarehouseQueue   = "mms.warehouse";
     public const string ProcurementQueue = "mms.procurement";
+    public const string NotificationQueue = "mms.notification";
+    public const string ReportingQueue    = "mms.reporting";
 
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Subscriptions =
         new Dictionary<string, IReadOnlyList<string>>
@@ -21,7 +23,8 @@ public static class EventTopology
             [
                 UserChanged.RoutingKey, RolePermissionsChanged.RoutingKey, DepartmentChanged.RoutingKey,
                 MaterialChanged.RoutingKey, UnitOfMeasureChanged.RoutingKey, WarehouseChanged.RoutingKey,
-                PickingProgressChanged.RoutingKey, GoodsIssued.RoutingKey, IssueCancelDecided.RoutingKey
+                PickingProgressChanged.RoutingKey, GoodsIssued.RoutingKey, IssueCancelDecided.RoutingKey,
+                BudgetTopUpApproved.RoutingKey
             ],
             [WarehouseQueue] =
             [
@@ -30,7 +33,8 @@ public static class EventTopology
                 WarehouseBinChanged.RoutingKey, ShortageReasonChanged.RoutingKey,
                 IssueRequestApproved.RoutingKey, IssueCancelRequested.RoutingKey,
                 SupplierChanged.RoutingKey, MaterialCategoryChanged.RoutingKey,
-                PurchaseOrderSent.RoutingKey, InboundRequestSent.RoutingKey, ReceivingCancelRequested.RoutingKey
+                PurchaseOrderSent.RoutingKey, InboundRequestSent.RoutingKey, ReceivingCancelRequested.RoutingKey,
+                BudgetTopUpPosted.RoutingKey
             ],
             [ProcurementQueue] =
             [
@@ -40,5 +44,14 @@ public static class EventTopology
                 SupplierChanged.RoutingKey, MaterialCategoryChanged.RoutingKey,
                 PurchaseOrderReceived.RoutingKey, InboundRequestReceived.RoutingKey, ReceivingCancelDecided.RoutingKey
             ],
+            [NotificationQueue] =
+            [
+                UserChanged.RoutingKey, RolePermissionsChanged.RoutingKey, DepartmentChanged.RoutingKey,
+                MaterialChanged.RoutingKey, UnitOfMeasureChanged.RoutingKey, WarehouseChanged.RoutingKey,
+                WarehouseBinChanged.RoutingKey, SupplierChanged.RoutingKey,
+                IssueRequestNotice.RoutingKey, BudgetTopUpRequested.RoutingKey, SupplierEmailRequested.RoutingKey,
+                PurchaseOrderSent.RoutingKey, InboundRequestSent.RoutingKey, LowStockDetected.RoutingKey
+            ],
+            [ReportingQueue] = [AuditRecorded.RoutingKey, UserChanged.RoutingKey, RolePermissionsChanged.RoutingKey],
         };
 }

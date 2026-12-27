@@ -28,6 +28,7 @@ services.AddScoped<IssueRequestService>();
 services.AddEventHandler<PickingProgressChanged, IssueFulfillment>();
 services.AddEventHandler<GoodsIssued, IssueFulfillment>();
 services.AddEventHandler<IssueCancelDecided, IssueFulfillment>();
+services.AddEventHandler<BudgetTopUpApproved, BudgetTopUpHandler>();
 
 var app = builder.Build();
 

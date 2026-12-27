@@ -187,6 +187,8 @@ public sealed class IssueRequestService
             var costTracking = await _budget.GetIssueRequestCostTrackingAsync(entity.Id, innerCt);
 
 
+            await PublishNoticeAsync("RequestCreated", created, null, innerCt);
+
             return ToDto(created, null, costTracking);
         }, cancellationToken: ct);
     }
@@ -332,6 +334,8 @@ public sealed class IssueRequestService
             var submitted = (await _requests.GetByIdAsync(id, innerCt))!;
 
 
+            await PublishNoticeAsync("RequestSubmitted", submitted, null, innerCt);
+
             return ToDto(submitted);
         }, cancellationToken: ct);
 
@@ -368,6 +372,8 @@ public sealed class IssueRequestService
 
             var approved = (await _requests.GetByIdAsync(id, innerCt))!;
 
+
+            await PublishNoticeAsync("LeaderApproved", approved, decision.Comment, innerCt);
 
             return ToDto(approved);
         }, cancellationToken: ct);
@@ -409,6 +415,8 @@ public sealed class IssueRequestService
 
             var approved = (await _requests.GetByIdAsync(id, innerCt))!;
 
+
+            await PublishNoticeAsync("GpsApproved", approved, decision.Comment, innerCt);
 
             return ToDto(approved);
         }, cancellationToken: ct);
@@ -528,6 +536,21 @@ public sealed class IssueRequestService
         return ToDto((await _requests.GetByIdAsync(request.Id, ct))!);
     }
 
+    /// <summary>Để Notification gửi thư. Ma trận duyệt là dữ liệu của service này nên gửi kèm luôn.</summary>
+    private async Task PublishNoticeAsync(string eventType, IssueRequest r, string? comment, CancellationToken ct)
+    {
+        var rule = await _approvalRules.ResolveForUserAsync(r.RequesterUserId, ct);
+
+        await _outbox.EnqueueAsync(new IssueRequestNotice(
+            eventType, r.Id, r.RequestNumber, r.RequesterUserId, r.DepartmentId, r.WarehouseId,
+            r.Purpose, r.ApprovalStatus, r.TotalAmount, r.BudgetAmount, comment,
+            rule is null ? null : new IssueNoticeApprovers(
+                rule.LeaderEmail, rule.LeaderFullName, rule.BackupLeaderEmail, rule.BackupLeaderFullName,
+                rule.GpsEmail, rule.GpsFullName, rule.CcEmails),
+            [.. r.Details.Select(d => new IssueNoticeLine(d.MaterialId, d.RequestedQuantity, d.UnitPrice, d.TotalAmount))],
+            new EventActor(_currentUser.UserId, _currentUser.UserName)), ct);
+    }
+
     private async Task PublishApprovedAsync(IssueRequest request, CancellationToken ct)
     {
         var lines = await _requests.GetDetailsAsync(request.Id, ct);
@@ -592,6 +615,8 @@ public sealed class IssueRequestService
 
             var rejected = (await _requests.GetByIdAsync(id, innerCt))!;
 
+
+            await PublishNoticeAsync(level == ApprovalLevels.Leader ? "LeaderRejected" : "GpsRejected", rejected, decision.Comment.Trim(), innerCt);
 
             return ToDto(rejected);
         }, cancellationToken: ct);

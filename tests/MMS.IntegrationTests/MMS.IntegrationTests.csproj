@@ -12,5 +12,7 @@
     <ProjectReference Include="..\..\src\Services\Requisition\MMS.Requisition.Api\MMS.Requisition.Api.csproj" />
     <ProjectReference Include="..\..\src\Services\Warehouse\MMS.Warehouse.Api\MMS.Warehouse.Api.csproj" />
     <ProjectReference Include="..\..\src\Services\Procurement\MMS.Procurement.Api\MMS.Procurement.Api.csproj" />
+    <ProjectReference Include="..\..\src\Services\Notification\MMS.Notification.Api\MMS.Notification.Api.csproj" />
+    <ProjectReference Include="..\..\src\Services\Reporting\MMS.Reporting.Api\MMS.Reporting.Api.csproj" />
   </ItemGroup>
 </Project>

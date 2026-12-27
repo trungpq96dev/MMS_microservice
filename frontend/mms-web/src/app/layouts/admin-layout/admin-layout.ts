@@ -74,7 +74,7 @@ export class AdminLayout {
   private readonly collapsedGroups = signal<Record<string, boolean>>({});
 
   readonly overviewItem: NavItem = {
-    label: 'Home',
+    label: 'Dashboard',
     icon: 'home',
     route: '/dashboard',
     permission: 'Menu.Dashboard',

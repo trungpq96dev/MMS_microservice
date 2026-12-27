@@ -58,5 +58,12 @@ jobs:
       - run: |
           curl --fail -s -X POST localhost:8080/api/auth/login -H 'Content-Type: application/json' \
             -d '{"userName":"admin","password":"Ci@123456"}' > /dev/null
+      # Annotation đọc được cả khi không đăng nhập GitHub; log đầy đủ nằm ở bước sau.
+      - if: failure()
+        run: |
+          docker compose ps -a --format '{{.Service}} {{.State}} {{.Health}} exit={{.ExitCode}}' | while read -r line; do echo "::error title=container::$line"; done
+          for s in $(docker compose ps -a --format '{{.Service}} {{.State}} {{.Health}}' | grep -E 'unhealthy|exited|restarting|starting' | cut -d' ' -f1); do
+            echo "::error title=$s::$(docker compose logs --no-log-prefix --tail 8 "$s" 2>&1 | tr '\n' '|' | cut -c1-1500)"
+          done
       - if: failure()
         run: docker compose logs --tail 100

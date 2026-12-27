@@ -20,6 +20,7 @@ public sealed class PickingService
     private readonly IPackageRepository          _packages;
     private readonly IPickOrderRepository  _requests;
     private readonly InventoryService         _inventory;
+    private readonly LowStockDetector         _lowStock;
     private readonly PickingOptions        _options;
     private readonly IShortageReasonRepository _catalog;
     private readonly IOutbox           _outbox;
@@ -38,6 +39,7 @@ public sealed class PickingService
         IPackageRepository packages,
         IPickOrderRepository requests,
         InventoryService inventory,
+        LowStockDetector lowStock,
         Microsoft.Extensions.Options.IOptions<PickingOptions> options,
         IShortageReasonRepository catalog,
         IOutbox outbox,
@@ -57,6 +59,7 @@ public sealed class PickingService
         _packages    = packages;
         _requests    = requests;
         _inventory   = inventory;
+        _lowStock    = lowStock;
         _options     = options.Value;
         _catalog     = catalog;
         _outbox      = outbox;
@@ -1181,6 +1184,8 @@ public sealed class PickingService
             _logger.LogInformation(
                 "Xuất kho {TransactionNumber} cho {RequestNumber}: {Quantity} đơn vị, {Amount:N0} đồng, đóng thiếu={Short}.",
                 transaction.TransactionNumber, request.RequestNumber, totalQuantity, totalAmount, isShortClosed);
+
+            await _lowStock.CheckAsync(request.WarehouseId, scans.Select(s => s.MaterialId), innerCt);
 
             // Trừ tồn và event này cùng commit. Requisition nhận để quyết toán ngân sách.
             await _outbox.EnqueueAsync(new GoodsIssued(

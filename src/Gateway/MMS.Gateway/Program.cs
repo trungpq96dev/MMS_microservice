@@ -32,7 +32,6 @@ app.MapReverseProxy();
 
 // Phần chưa tách sang service: trả lỗi rõ ràng thay vì 404 mơ hồ.
 app.Map("/api/{**path}", NotMigrated);
-app.Map("/api/purchase-orders/{id}/resend-email", NotMigrated); // email thuộc Notification, Phase 4
 
 app.Run();
 

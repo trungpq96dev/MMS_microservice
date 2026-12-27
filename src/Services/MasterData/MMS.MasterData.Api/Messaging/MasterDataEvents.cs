@@ -56,7 +56,7 @@ public sealed class MasterDataEvents(IUnitOfWork uow, IOutbox outbox)
 
 public sealed class MasterDataSnapshot(MasterDataEvents events) : ISnapshotSource
 {
-    public string Name => "masterdata:v3";
+    public string Name => "masterdata:v4";
 
     public async Task PublishAsync(CancellationToken ct)
     {

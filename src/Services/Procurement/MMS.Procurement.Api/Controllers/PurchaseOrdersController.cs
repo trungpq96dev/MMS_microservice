@@ -65,6 +65,16 @@ public sealed class PurchaseOrdersController : ControllerBase
         int id, CancellationToken cancellationToken) =>
         Ok(await _orders.SendAsync(id, cancellationToken));
 
+    /// <summary>Gửi lại thư đặt hàng kèm tem QR cho nhà cung cấp.</summary>
+    [HttpPost("{id:int}/resend-email")]
+    [Authorize(Policy = Policies.PurchaseOrderWrite)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ResendEmailAsync(int id, CancellationToken cancellationToken)
+    {
+        await _orders.ResendEmailAsync(id, cancellationToken);
+        return NoContent();
+    }
+
     [HttpPost("{id:int}/cancel")]
     [Authorize(Policy = Policies.PurchaseOrderWrite)]
     public async Task<ActionResult<PurchaseOrderDto>> CancelAsync(

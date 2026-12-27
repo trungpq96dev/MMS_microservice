@@ -37,7 +37,8 @@ public sealed class JwtValidationOptions
 public static class MmsServiceExtensions
 {
     [MethodImpl(MethodImplOptions.NoInlining)] // GetCallingAssembly phải thấy đúng service gọi
-    public static WebApplicationBuilder AddMmsService(this WebApplicationBuilder builder, string serviceName)
+    public static WebApplicationBuilder AddMmsService(
+        this WebApplicationBuilder builder, string serviceName, bool ownsAudit = true)
     {
         var assembly = Assembly.GetCallingAssembly();
         Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -69,8 +70,15 @@ public static class MmsServiceExtensions
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
-        services.AddScoped<IAuditLogRepository, AuditLogRepository>();
-        services.AddScoped<IAuditService, AuditService>();
+        services.AddSingleton(new ServiceInfo(serviceName));
+
+        if (ownsAudit)
+        {
+            services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+            services.AddScoped<IAuditService, AuditService>();
+            services.AddScoped<ISnapshotSource, AuditSnapshot>();
+        }
+
         services.AddHttpContextAccessor();
         services.AddScoped<MessageActor>();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();

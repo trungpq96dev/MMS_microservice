@@ -1,5 +1,6 @@
 using MMS.Warehousing;
 using MMS.Warehousing.Receiving;
+using MMS.Warehousing.Sap;
 
 var builder  = WebApplication.CreateBuilder(args).AddMmsService("mms-warehouse");
 var services = builder.Services;
@@ -30,6 +31,7 @@ services.AddScoped<InventoryService>();
 services.AddScoped<InventoryAlertsService>();
 services.AddScoped<PackageService>();
 services.AddScoped<PickOrderAccessPolicy>();
+services.AddScoped<LowStockDetector>();
 services.AddScoped<PickingService>();
 
 services.AddScoped<IPurchasingRepository, PurchasingRepository>();
@@ -43,6 +45,11 @@ services.AddEventHandler<IssueCancelRequested, PickOrderHandlers>();
 services.AddEventHandler<PurchaseOrderSent, ReceivingHandlers>();
 services.AddEventHandler<InboundRequestSent, ReceivingHandlers>();
 services.AddEventHandler<ReceivingCancelRequested, ReceivingHandlers>();
+
+services.AddScoped<ISapRepository, SapRepository>();
+services.AddSingleton<ISapFileParser, SapFileParser>();
+services.AddScoped<SapReconciliationService>();
+services.AddEventHandler<BudgetTopUpPosted, BudgetTopUpPostedHandler>();
 
 services.Configure<PickingOptions>(builder.Configuration.GetSection(PickingOptions.SectionName));
 services.AddHostedService<PickingClaimReaper>();

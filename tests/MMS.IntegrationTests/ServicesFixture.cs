@@ -10,7 +10,9 @@ using Microsoft.Extensions.DependencyInjection;
 using MMS.BuildingBlocks;
 using MMS.Identity;
 using MMS.MasterData;
+using MMS.Notification;
 using MMS.Procurement;
+using MMS.Reporting;
 using MMS.Requisition;
 using MMS.Warehousing;
 using Xunit;
@@ -18,7 +20,7 @@ using Xunit;
 namespace MMS.IntegrationTests;
 
 /// <summary>
-/// Năm service thật, mỗi service một database riêng, nối nhau qua broker thật.
+/// Bảy service thật, mỗi service một database riêng, nối nhau qua broker thật.
 /// Mặc định dùng Redis Streams; CI đặt MMS_TEST_TRANSPORT=RabbitMq.
 /// </summary>
 public sealed class ServicesFixture : IAsyncLifetime
@@ -37,6 +39,12 @@ public sealed class ServicesFixture : IAsyncLifetime
 
     public WebApplicationFactory<PurchaseOrderService> Procurement { get; private set; } = null!;
     public string ProcurementDb => $"MMS_Procurement_Test_{_suffix}";
+
+    public WebApplicationFactory<EmailNotificationService> Notification { get; private set; } = null!;
+    public WebApplicationFactory<DashboardService> Reporting { get; private set; } = null!;
+    public FakeMailbox Mailbox { get; } = new();
+    public string NotificationDb => $"MMS_Notification_Test_{_suffix}";
+    public string ReportingDb => $"MMS_Reporting_Test_{_suffix}";
 
     public string RequisitionDb => $"MMS_Requisition_Test_{_suffix}";
     public string WarehouseDb => $"MMS_Warehouse_Test_{_suffix}";
@@ -57,13 +65,27 @@ public sealed class ServicesFixture : IAsyncLifetime
         Requisition = Start<BudgetService>(RequisitionDb, "mms.requisition");
         Warehouse   = Start<PickingService>(WarehouseDb, "mms.warehouse");
         Procurement = Start<PurchaseOrderService>(ProcurementDb, "mms.procurement");
+        Notification = Start<EmailNotificationService>(NotificationDb, "mms.notification", b =>
+        {
+            b.UseSetting("Mail:PumpIntervalSeconds", "1");
+            b.UseSetting("Mail:RetryBaseSeconds", "1");
+            b.ConfigureServices(s => s.AddSingleton<IEmailSender>(Mailbox));
+        });
+        Reporting = Start<DashboardService>(ReportingDb, "mms.reporting", b => b.ConfigureServices(s =>
+        {
+            s.AddHttpClient("dashboardWarehouse").ConfigurePrimaryHttpMessageHandler(() => Warehouse.Server.CreateHandler());
+            s.AddHttpClient("dashboardRequisition").ConfigurePrimaryHttpMessageHandler(() => Requisition.Server.CreateHandler());
+            // Notification cố ý trỏ vào nơi không có ai nghe, để thử dashboard thiếu một service.
+            s.AddHttpClient("dashboardNotification").ConfigurePrimaryHttpMessageHandler(() => new DeadHandler());
+        }));
 
         await EventuallyAsync(async () =>
             await ScalarAsync(MasterDataDb, "SELECT COUNT(1) FROM dbo.UserReplicas") == 21
             && await ScalarAsync(MasterDataDb, "SELECT COUNT(1) FROM dbo.RolePermissionReplicas") == 10
             && await ScalarAsync(IdentityDb, "SELECT COUNT(1) FROM dbo.DepartmentReplicas") == 8
             && await ReadyAsync(RequisitionDb) && await ReadyAsync(WarehouseDb) && await ReadyAsync(ProcurementDb)
-            && await ScalarAsync(ProcurementDb, "SELECT COUNT(1) FROM dbo.SupplierReplicas") == 15);
+            && await ScalarAsync(ProcurementDb, "SELECT COUNT(1) FROM dbo.SupplierReplicas") == 15
+            && await ReadyAsync(NotificationDb));
     }
 
     private async Task<bool> ReadyAsync(string database) =>
@@ -73,7 +95,8 @@ public sealed class ServicesFixture : IAsyncLifetime
         && await ScalarAsync(database, "SELECT COUNT(1) FROM dbo.DepartmentReplicas") == 8
         && await ScalarAsync(database, "SELECT COUNT(1) FROM dbo.WarehouseReplicas") == 6;
 
-    private WebApplicationFactory<T> Start<T>(string database, string queue) where T : class
+    private WebApplicationFactory<T> Start<T>(
+        string database, string queue, Action<IWebHostBuilder>? extra = null) where T : class
     {
         var factory = new WebApplicationFactory<T>().WithWebHostBuilder(b =>
         {
@@ -82,6 +105,7 @@ public sealed class ServicesFixture : IAsyncLifetime
             b.ConfigureServices(services => services.Configure<JwtBearerOptions>(
                 JwtBearerDefaults.AuthenticationScheme,
                 o => o.BackchannelHttpHandler = Identity.Server.CreateHandler()));
+            extra?.Invoke(b);
         });
         _ = factory.Server;
         return factory;
@@ -89,6 +113,8 @@ public sealed class ServicesFixture : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        await Reporting.DisposeAsync();
+        await Notification.DisposeAsync();
         await Procurement.DisposeAsync();
         await Warehouse.DisposeAsync();
         await Requisition.DisposeAsync();
@@ -107,7 +133,7 @@ public sealed class ServicesFixture : IAsyncLifetime
         SqlConnection.ClearAllPools();
 
         await using var connection = new SqlConnection(_server);
-        foreach (var db in new[] { IdentityDb, MasterDataDb, RequisitionDb, WarehouseDb, ProcurementDb })
+        foreach (var db in new[] { IdentityDb, MasterDataDb, RequisitionDb, WarehouseDb, ProcurementDb, NotificationDb, ReportingDb })
         {
             await connection.ExecuteAsync(
                 $"IF DB_ID('{db}') IS NOT NULL BEGIN ALTER DATABASE [{db}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{db}]; END");
@@ -176,3 +202,31 @@ public sealed class ServicesFixture : IAsyncLifetime
 /// <summary>Các lớp test dùng chung một bộ service: broker chỉ có một bộ queue.</summary>
 [CollectionDefinition("services")]
 public sealed class ServicesCollection : ICollectionFixture<ServicesFixture>;
+
+/// <summary>Thay SMTP: ghi lại thư đã gửi, và cho phép giả lập máy chủ thư hỏng.</summary>
+public sealed class FakeMailbox : IEmailSender
+{
+    private int _failures;
+
+    public System.Collections.Concurrent.ConcurrentBag<EmailNotification> Sent { get; } = [];
+    public bool IsEnabled => true;
+
+    public void FailNext(int times) => _failures = times;
+
+    public Task SendAsync(EmailNotification notification, CancellationToken cancellationToken = default)
+    {
+        if (Interlocked.Decrement(ref _failures) >= 0)
+        {
+            throw new InvalidOperationException("SMTP hỏng");
+        }
+
+        Sent.Add(notification);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class DeadHandler : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        throw new HttpRequestException("Connection refused");
+}

@@ -23,8 +23,9 @@ public sealed class FiscalPeriodGuard
     /// </summary>
     public async Task EnsureOpenAsync(DateTime onDate, CancellationToken ct = default)
     {
+        // Giữ khóa đọc tới khi commit: không ai đóng được kỳ giữa lúc kiểm tra và lúc ghi sổ.
         var period = await _uow.QueryFirstOrDefaultAsync<PeriodState>(
-            "SELECT TOP (1) PeriodCode, Status FROM dbo.FiscalPeriods WHERE @onDate BETWEEN StartDate AND EndDate;",
+            "SELECT TOP (1) PeriodCode, Status FROM dbo.FiscalPeriods WITH (REPEATABLEREAD) WHERE @onDate BETWEEN StartDate AND EndDate;",
             new { onDate = onDate.Date }, ct);
 
         if (period is null || period.Status != "Closed")

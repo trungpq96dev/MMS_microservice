@@ -19,6 +19,9 @@ export const MigratedRoutes: readonly string[] = [
   '/inventory/alerts',
   '/budget-check',
   '/budgets',
+  '/sap',
+  '/emails',
+  '/audit-logs',
   '/materials',
   '/master/categories',
   '/master/uoms',
@@ -32,9 +35,6 @@ export const MigratedRoutes: readonly string[] = [
 
 /** Import/Export Excel danh mục nằm ở Phase 5. */
 export const MasterExcelMigrated = false;
-
-/** Gửi email cho nhà cung cấp đi cùng Notification service ở Phase 4. */
-export const EmailMigrated = false;
 
 /** API sinh ảnh QR nằm ở Warehouse service. */
 export const QrMigrated = true;

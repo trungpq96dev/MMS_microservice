@@ -1,15 +1,18 @@
 # MMS Microservices
 
-Bản microservice của MMS. Đã xong **Phase 0–3**: nền tảng, Gateway, Identity,
+Bản microservice của MMS. Đã xong **Phase 0–4**: nền tảng, Gateway, Identity,
 MasterData, Requisition (yêu cầu xuất, duyệt, ngân sách) Warehouse (tồn kho, picking,
-nhận hàng, QR) và Procurement (PR, PO, kế hoạch tháng, phiếu nhập).
+nhận hàng, QR, đối chiếu SAP), Procurement (PR, PO, kế hoạch tháng, phiếu nhập), Notification (email) và
+Reporting (dashboard, audit).
 
 ```
 Angular ─► Gateway (YARP) ─┬─► Identity    ─ MMS_Identity
                            ├─► MasterData  ─ MMS_MasterData
                            ├─► Requisition ─ MMS_Requisition
                            ├─► Warehouse   ─ MMS_Warehouse
-                           └─► Procurement ─ MMS_Procurement
+                           ├─► Procurement ─ MMS_Procurement
+                           ├─► Notification─ MMS_Notification
+                           └─► Reporting   ─ MMS_Reporting
         các service trao đổi event qua RabbitMQ (dev: Redis Streams)
 ```
 
@@ -18,8 +21,10 @@ Angular ─► Gateway (YARP) ─┬─► Identity    ─ MMS_Identity
 | Identity (5101) | User, role, quyền, token | Phòng ban |
 | MasterData (5102) | Vật tư, danh mục, NCC, kho/bin, phòng ban, lookup | User, quyền theo role |
 | Requisition (5103) | Yêu cầu xuất, ma trận duyệt, ngân sách, cost center/WBS | User, phòng ban, vật tư, đơn vị, kho |
-| Warehouse (5104) | Tồn kho, lô, kiện, lệnh lấy hàng, phiếu xuất, nhận hàng, phiếu nhập kho, sai lệch, kỳ kế toán | Như trên, thêm bin, lý do thiếu, NCC, nhóm vật tư |
+| Warehouse (5104) | Tồn kho, lô, kiện, lệnh lấy hàng, phiếu xuất, nhận hàng, phiếu nhập kho, sai lệch, kỳ kế toán, đối chiếu SAP | Như trên, thêm bin, lý do thiếu, NCC, nhóm vật tư |
 | Procurement (5105) | PR, PO, kế hoạch tháng, phiếu nhập không qua PO | Như Warehouse |
+| Notification (5106) | Hàng đợi email, tem QR đính kèm, gửi SMTP | Như Warehouse |
+| Reporting (5107) | Audit gom từ mọi service, dashboard | User |
 | Gateway (5100) | Định tuyến, giới hạn đăng nhập | |
 
 ## Chạy trên máy dev (không cần Docker)
@@ -44,7 +49,7 @@ Copy-Item .env.example .env   # rồi điền mật khẩu
 docker compose up -d --build
 ```
 
-Web http://localhost:8080 · RabbitMQ http://localhost:15673 · Jaeger http://localhost:16686
+Web http://localhost:8080 · RabbitMQ http://localhost:15673 · Hộp thư thử http://localhost:8025 · Jaeger http://localhost:16686
 
 ## Test
 
@@ -52,7 +57,7 @@ Web http://localhost:8080 · RabbitMQ http://localhost:15673 · Jaeger http://lo
 dotnet test tests\MMS.IntegrationTests
 ```
 
-Chạy năm service thật với database tạm và broker thật, xong tự xóa.
+Chạy bảy service thật với database tạm và broker thật, xong tự xóa.
 
 ## Luồng xuất kho
 
@@ -80,6 +85,16 @@ Gợi ý mua (`low-stock-suggestions`, `po-month/suggestions`) tính theo tồn 
 Khác bản cũ: ghi nhận sai lệch cho phiếu nhập dùng được khi phiếu đã gửi NCC (bản cũ đòi trạng thái `GPSApproved`, trạng thái
 phiếu nhập không còn có).
 
+## Email, audit, dashboard, SAP
+
+- **Email:** service nghiệp vụ chỉ phát event; Notification soạn thư, lưu hàng đợi rồi gửi SMTP, lỗi thì thử lại giãn dần. Hai lớp chống
+  trùng: Inbox và `DedupKey`. Dev dùng `smtp4dev` (cổng 2525), Docker dùng Mailpit; gửi thật thì đặt `MAIL_*` trong `.env`.
+- **Audit:** bản gốc ghi ở từng service, cùng transaction với nghiệp vụ; `AuditRecorded` đưa một bản về Reporting để tra một chỗ.
+- **Dashboard:** Reporting hỏi `/internal/dashboard` của Warehouse, Requisition, Notification rồi ghép lại. Đây là chỗ duy nhất gọi HTTP
+  giữa các service; service nào không trả lời trong 3 giây thì dùng số gần nhất kèm cảnh báo.
+- **SAP nằm trong Warehouse:** đóng kỳ phải chung transaction với sổ kho. Riêng bổ sung ngân sách đi qua `BudgetTopUpApproved` →
+  Requisition → `BudgetTopUpPosted`; bị từ chối thì dòng lệch trở lại chưa xử lý kèm lý do.
+
 ## Quy tắc
 
 1. Service không đọc database của service khác. Cần dữ liệu thì nghe event và giữ bản sao `*Replicas`.
@@ -100,9 +115,4 @@ phiếu nhập không còn có).
 ## Chưa có
 
 - Import/Export Excel danh mục (Phase 5): nút đang ẩn, API trả 501 `NOT_MIGRATED`.
-- **Email gửi NCC khi gửi PO/phiếu nhập**: trạng thái chuyển sang Sent nhưng chưa có thư nào được gửi (Phase 4).
-- Email thông báo duyệt/từ chối, cảnh báo tồn thấp, email xin bổ sung ngân sách (Phase 4, Notification).
 - API `inventory/stock-inbound` (Angular không dùng); kiểm kê, IQC, put-away, trả NCC (Phase 5).
-- Đóng kỳ kế toán: Warehouse đã chặn theo `FiscalPeriods`, thao tác đóng kỳ đi cùng SAP ở Phase 4.
-- Xem audit log: mỗi service ghi `dbo.AuditLogs` của mình, Phase 4 mới gom về một màn hình.
-- Notification, Reporting.

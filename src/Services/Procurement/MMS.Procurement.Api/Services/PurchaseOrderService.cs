@@ -287,14 +287,7 @@ public sealed class PurchaseOrderService
 
             var saved = await _orders.GetByIdAsync(order.Id, innerCt);
 
-            await _outbox.EnqueueAsync(new PurchaseOrderSent(
-                saved!.Id, saved.PONumber, saved.SupplierId, saved.SupplierName, saved.SupplierCode, saved.SupplierEmail,
-                saved.WarehouseId, saved.BinId, saved.OrderDate, saved.ExpectedDate, saved.TotalAmount, saved.Notes,
-                saved.CreatedByUserId, saved.SubmittedAt, now, saved.CreatedAt,
-                [.. saved.Details.Select(d => new PurchaseOrderLineSent(
-                    d.Id, d.LineNumber, d.MaterialId, d.OrderedQuantity, d.UnitPrice, d.LineAmount,
-                    d.PackingRequired, d.MasterMaterialSize, d.Note))],
-                generatedPackages), innerCt);
+            await _outbox.EnqueueAsync(ToSentEvent(saved!, now, generatedPackages), innerCt);
 
             return ToDto(saved!);
         }, cancellationToken: ct);
@@ -431,25 +424,64 @@ public sealed class PurchaseOrderService
             return ToDto(saved!);
         }, cancellationToken: ct);
 
+    public Task ResendEmailAsync(int id, CancellationToken ct = default) =>
+        _uow.ExecuteInTransactionAsync(async innerCt =>
+        {
+            var order = await _orders.GetByIdAsync(id, innerCt)
+                        ?? throw new NotFoundException("Purchase order not found.");
+
+            if (order.Status is not (PurchaseOrderStatuses.Sent or PurchaseOrderStatuses.PartiallyReceived
+                or PurchaseOrderStatuses.Completed))
+            {
+                throw new BusinessRuleException(
+                    ErrorCodes.InvalidStatusTransition,
+                    "Emails can only be resent for purchase orders already sent to the supplier.");
+            }
+
+            await _outbox.EnqueueAsync(new SupplierEmailRequested(
+                ToSentEvent(order, order.SentAt ?? _clock.UtcNow, PlanPackages(order)),
+                new EventActor(_currentUser.UserId, _currentUser.UserName)), innerCt);
+            return true;
+        }, cancellationToken: ct);
+
+    private static PurchaseOrderSent ToSentEvent(
+        PurchaseOrder order, DateTime sentAt, IReadOnlyList<ExpectedPackage> packages) => new(
+        order.Id, order.PONumber, order.SupplierId, order.SupplierName, order.SupplierCode, order.SupplierEmail,
+        order.WarehouseId, order.BinId, order.OrderDate, order.ExpectedDate, order.TotalAmount, order.Notes,
+        order.CreatedByUserId, order.SubmittedAt, sentAt, order.CreatedAt,
+        [.. order.Details.Select(d => new PurchaseOrderLineSent(
+            d.Id, d.LineNumber, d.MaterialId, d.OrderedQuantity, d.UnitPrice, d.LineAmount,
+            d.PackingRequired, d.MasterMaterialSize, d.Note))],
+        packages);
+
+    /// <summary>Mã kiện suy ra được từ dòng đơn, nên gửi lại thư vẫn đúng tem đã in.</summary>
+    private static List<ExpectedPackage> PlanPackages(PurchaseOrder order)
+    {
+        var packages = new List<ExpectedPackage>();
+
+        foreach (var detail in order.Details.Where(d => d.PackingRequired).OrderBy(d => d.LineNumber))
+        {
+            foreach (var quantity in SplitIntoPackages(detail.OrderedQuantity, detail.MasterMaterialSize))
+            {
+                packages.Add(new ExpectedPackage(
+                    $"{order.PONumber}-{packages.Count + 1:D2}", detail.MaterialId, order.WarehouseId, order.BinId, quantity));
+            }
+        }
+
+        return packages;
+    }
+
     /// <summary>
     /// Chốt mã kiện để in tem gửi NCC. Kiện thật do Warehouse tạo từ event;
     /// ở đây chỉ giữ số lượng kiện mỗi dòng.
     /// </summary>
     private async Task<List<ExpectedPackage>> GeneratePackagesAsync(PurchaseOrder order, CancellationToken ct)
     {
-        var packages = new List<ExpectedPackage>();
+        var packages = PlanPackages(order);
 
-        foreach (var detail in order.Details.Where(d => d.PackingRequired).OrderBy(d => d.LineNumber))
+        foreach (var detail in order.Details.Where(d => d.PackingRequired))
         {
-            var before = packages.Count;
-
-            foreach (var quantity in SplitIntoPackages(detail.OrderedQuantity, detail.MasterMaterialSize))
-            {
-                packages.Add(new ExpectedPackage(
-                    $"{order.PONumber}-{packages.Count + 1:D2}", detail.MaterialId, order.WarehouseId, order.BinId, quantity));
-            }
-
-            await _orders.SetPackageCountAsync(detail.Id, packages.Count - before, ct);
+            await _orders.SetPackageCountAsync(detail.Id, packages.Count(p => p.MaterialId == detail.MaterialId), ct);
         }
 
         return packages;

@@ -69,6 +69,6 @@ public sealed class IdentityEvents(IUnitOfWork uow, IOutbox outbox)
 
 public sealed class IdentitySnapshot(IdentityEvents events) : ISnapshotSource
 {
-    public string Name => "identity:v3";
+    public string Name => "identity:v4";
     public Task PublishAsync(CancellationToken ct) => events.PublishAllAsync(ct);
 }

@@ -1,4 +1,3 @@
-import { EmailMigrated } from '../../../core/migration/migrated-features';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -40,7 +39,6 @@ import { waitForPrintImages } from '../../../shared/print';
   styleUrl: './purchase-orders.scss',
 })
 export class PurchaseOrderDetailPage {
-  readonly emailMigrated = EmailMigrated;
   private readonly orders = inject(PurchaseOrdersService);
   private readonly notifications = inject(NotificationService);
   private readonly auth = inject(AuthService);
