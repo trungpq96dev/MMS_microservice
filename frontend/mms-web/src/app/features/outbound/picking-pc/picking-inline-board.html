@@ -1,0 +1,226 @@
+@if (board(); as b) {
+  <div class="picking__inline" [class.picking__inline--compact]="compact()">
+    @if (busy()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    @if (b.transaction; as t) {
+      <p class="picking__notice picking__notice--blocked">
+        <mat-icon>task_alt</mat-icon>
+        <span>
+          Issued — transaction {{ t.transactionNumber }},
+          {{ t.issuedByFullName }} · {{ t.transactionDate | date: 'dd/MM/yyyy HH:mm' }} ·
+          {{ t.totalQuantity }} unit(s).
+          @if (t.isShortClosed) {
+            Closed short: {{ t.closingReason }}
+          }
+        </span>
+      </p>
+    } @else if (canEdit()) {
+      @if (!compact()) {
+        <p class="picking__notice">
+          <mat-icon>keyboard</mat-icon>
+          <span>
+            Your picking session is active. Enter actual quantities in the <strong>Actual</strong> column;
+            choose a <strong>reason</strong> for any short line.
+          </span>
+        </p>
+      }
+    } @else if (b.session?.isActive && !b.session?.isMine) {
+      <p class="picking__notice picking__notice--blocked">
+        <mat-icon>lock</mat-icon>
+        <span>
+          {{ b.session?.claimedByFullName }} is currently holding this request; read-only view.
+        </span>
+        @if (canForceRelease()) {
+          <button mat-stroked-button color="warn" [disabled]="busy()" (click)="forceRelease()">
+            <mat-icon>lock_open</mat-icon>
+            Force Release
+          </button>
+        }
+      </p>
+    } @else {
+      <!-- Chưa nhận thì ô Actual còn khóa: nút nhận đứng ngay trên bảng để
+           không phải đi tìm. -->
+      <p class="picking__notice">
+        <mat-icon>info</mat-icon>
+        <span>
+          This request is unclaimed. Click <strong>Claim</strong> to start picking; once claimed,
+          only you can update quantities on this request.
+        </span>
+        <button
+          mat-flat-button
+          color="primary"
+          [disabled]="busy()"
+          (click)="claim()"
+        >
+          <mat-icon>pan_tool</mat-icon>
+          Claim for Picking
+        </button>
+      </p>
+    }
+
+    <div class="picking__table-scroll">
+      <table class="picking__table picking__lines-table picking__lines-table--pc">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Part</th>
+            <th>Name</th>
+            <th class="picking__num">Plan qty</th>
+            <th class="picking__num">Stock</th>
+            <th class="picking__num">Actual</th>
+            <th>Status</th>
+            <th class="picking__reason-col">Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of b.lines; track line.issueRequestDetailId) {
+            <tr [class.picking__row--done]="line.isComplete">
+              <td>{{ line.lineNumber }}</td>
+              <td><strong>{{ line.materialCode }}</strong></td>
+              <td>
+                {{ line.materialName }}
+                <!-- Quy tắc của dòng nằm ngay dưới tên: một cột riêng cho hai
+                     cái nhãn này sẽ đẩy cột Actual ra khỏi màn hình. -->
+                <div class="picking__chips">
+                  <span class="picking__chip">{{ line.uomCode }}</span>
+                  @if (line.packingRequired) {
+                    <span class="picking__chip">Pack {{ line.masterMaterialSize }}</span>
+                  }
+                  @if (line.fifoRequired) {
+                    <span class="picking__chip picking__chip--fifo" matTooltip="Must pick oldest lot first">
+                      FIFO
+                      @if (line.nextFifoLotNumber) {
+                        · {{ line.nextFifoLotNumber }}
+                      }
+                    </span>
+                  }
+                </div>
+              </td>
+              <td class="picking__num">{{ line.requestedQuantity }}</td>
+              <td class="picking__num">{{ line.availableStock }}</td>
+              <td class="picking__num">
+                <div class="picking__actual">
+                  <input
+                    #actualInput
+                    class="picking__actual-input"
+                    type="number"
+                    min="0"
+                    step="1"
+                    [max]="actualLimit(line)"
+                    [value]="line.scannedQuantity"
+                    [disabled]="busy() || !canEdit()"
+                    [attr.aria-label]="'Actual quantity for ' + line.materialCode"
+                    [matTooltip]="'Max ' + actualLimit(line) + ' ' + line.uomCode + ' (plan ' + line.requestedQuantity + ', stock ' + line.availableStock + ')'"
+                    (keyup.enter)="actualInput.blur()"
+                    (change)="setActual(line, actualInput)"
+                  />
+                  <span class="picking__actual-limit">/ {{ line.requestedQuantity }}</span>
+                </div>
+              </td>
+              <td>
+                <span
+                  class="flag"
+                  [class.flag--on]="statusKind(line) === 'done'"
+                  [class.flag--danger]="statusKind(line) === 'short'"
+                  [class.flag--off]="statusKind(line) === 'pending'"
+                >
+                  {{ statusLabel(line) }}
+                </span>
+              </td>
+              <td class="picking__reason-col">
+                @if (canEdit()) {
+                  <app-shortage-reason-select
+                    scope="Picking"
+                    [value]="line.shortageReasonId"
+                    [disabled]="busy() || line.isComplete"
+                    [label]="'Shortage reason for ' + line.materialCode"
+                    (changed)="setReason(line, $event)"
+                  />
+                } @else if (line.shortageReasonName) {
+                  <span class="picking__chip">{{ line.shortageReasonName }}</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="picking__muted">This request has no material lines.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (canEdit()) {
+      <!-- Một nút chốt, như màn tablet: lấy thiếu mà đủ lý do thì vẫn chốt
+           được, chỉ hỏi xác nhận vì phần thiếu hoàn về ngân sách. -->
+      <div class="picking__actions">
+        <button
+          mat-flat-button
+          [color]="b.canComplete ? 'primary' : 'warn'"
+          class="picking__primary"
+          [disabled]="busy() || !canFinish()"
+          [matTooltip]="finishHint()"
+          (click)="finish()"
+        >
+          <mat-icon>{{ b.canComplete ? 'inventory' : 'report_problem' }}</mat-icon>
+          {{ finishLabel() }}
+          @if (b.shortLineCount > 0) {
+            · {{ b.settledShortLineCount }}/{{ b.shortLineCount }} short line(s) settled
+          }
+        </button>
+
+        <button mat-button class="picking__secondary" [disabled]="busy()" (click)="release()">
+          <mat-icon>logout</mat-icon>
+          Release Session
+        </button>
+      </div>
+    }
+
+    <!-- Lịch sử quét: việc do máy quét cầm tay hoặc tablet ghi lên cùng phiếu
+         này. Trong danh sách thì ẩn đi — mở một dòng không nên đổ ra cả nhật ký. -->
+    @if (!compact() && b.scans.length) {
+      <h2 class="picking__section">Scan History</h2>
+      <ul class="picking__scans">
+        @for (scan of b.scans; track scan.id) {
+          <li class="picking__scan" [class.picking__scan--voided]="scan.isVoided">
+            <mat-icon>{{ scan.scanType === 'Package' ? 'inventory_2' : 'pin' }}</mat-icon>
+            <div class="picking__scan-body">
+              <p class="picking__scan-title">
+                {{ scan.packageNumber ?? scan.materialCode }} · {{ scan.quantity }}
+                @if (scan.lotNumber) {
+                  <span class="picking__scan-lot">{{ scan.lotNumber }}</span>
+                }
+              </p>
+              <p class="picking__scan-meta">
+                {{ scan.scanTypeLabel }} · {{ scan.scannedByFullName }} ·
+                {{ scan.createdAt | date: 'HH:mm:ss' }}
+                @if (scan.isVoided) {
+                  · voided: {{ scan.voidReason }}
+                }
+              </p>
+            </div>
+            @if (canEdit() && !scan.isVoided) {
+              <button mat-icon-button aria-label="Void scan" (click)="voidScan(scan.id)">
+                <mat-icon>undo</mat-icon>
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+
+    @if (!isOnline()) {
+      <!-- Màn PC ghi thẳng xuống Backend, không có hàng đợi ngoại tuyến: mất
+           mạng là dừng, chứ không phải gõ tiếp rồi tưởng đã ghi (OQ-07). -->
+      <p class="picking__notice picking__notice--blocked">
+        <mat-icon>wifi_off</mat-icon>
+        Connection to the server lost — entered quantities will not be saved. Wait for connection to return, or
+        use <strong>Barcode Picking</strong> if scanning at the shelf.
+      </p>
+    }
+  </div>
+} @else {
+  <mat-progress-bar mode="indeterminate" />
+}

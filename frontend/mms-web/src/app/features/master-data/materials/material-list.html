@@ -1,0 +1,337 @@
+<div class="page page--fit">
+  <div class="page__header">
+    <div>
+      <h1 class="page__title">Materials</h1>
+      <p class="page__subtitle">
+        Budget, Packing, and FIFO flags control budget validation, carton splitting, and stock issuing.
+      </p>
+    </div>
+
+    <div class="header-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <app-master-excel-toolbar
+        entity="materials"
+        [canImport]="canImport()"
+        [canExport]="canExport()"
+        (imported)="reload()"
+      />
+
+      @if (qrMigrated) {
+      <button
+        mat-stroked-button
+        (click)="printAllQr()"
+        [disabled]="loading() || rows().length === 0"
+        matTooltip="In tem QR cho mọi mã part đang hiển thị"
+      >
+        <mat-icon>qr_code_2</mat-icon>
+        Print QR
+      </button>
+      }
+
+      @if (canCreate()) {
+        <button mat-flat-button color="primary" (click)="create()">
+          <mat-icon>add</mat-icon>
+          Add Material
+        </button>
+      }
+    </div>
+  </div>
+
+  <app-filter-bar [loading]="loading()" (search)="applyFilters()" (reset)="resetFilters()" (refresh)="load()">
+    <select class="fb-select" title="Category" [ngModel]="categoryId()" (ngModelChange)="categoryId.set($event)">
+      <option [ngValue]="null">All categories</option>
+      @for (category of categories(); track category.id) {
+        <option [ngValue]="category.id">{{ category.name }}</option>
+      }
+    </select>
+    <select class="fb-select" title="Supplier" [ngModel]="supplierId()" (ngModelChange)="supplierId.set($event)">
+      <option [ngValue]="null">All suppliers</option>
+      @for (supplier of suppliers(); track supplier.id) {
+        <option [ngValue]="supplier.id">{{ supplier.code }} — {{ supplier.name }}</option>
+      }
+    </select>
+    <select class="fb-select" title="Size rounding" [ngModel]="roundingFilter()" (ngModelChange)="roundingFilter.set($event)">
+      <option [ngValue]="null">All rounding modes</option>
+      <option [ngValue]="true">Rounding required</option>
+      <option [ngValue]="false">Loose allowed</option>
+    </select>
+    <select class="fb-select" title="Status" [ngModel]="activeFilter()" (ngModelChange)="activeFilter.set($event)">
+      <option [ngValue]="null">All statuses</option>
+      <option [ngValue]="true">Active</option>
+      <option [ngValue]="false">Inactive</option>
+    </select>
+  </app-filter-bar>
+
+  <mat-card class="table-card table-card--fit" appearance="outlined">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div class="table-scroll table-scroll--fit" appAutoRows [autoRowsCurrent]="pageSize" (autoRows)="onAutoRows($event)">
+      <table mat-table [dataSource]="rows()" matSort (matSortChange)="onSortChange($event)">
+        <ng-container matColumnDef="materialCode">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="materialCode">
+            <div class="col-head">
+              <span>Code</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Material code"
+                [ngModel]="fMaterialCode()"
+                (ngModelChange)="fMaterialCode.set($event)"
+                (click)="$event.stopPropagation()"
+                (keydown)="$event.stopPropagation()"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <span class="code">{{ row.materialCode }}</span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="materialName">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="materialName">
+            <div class="col-head">
+              <span>Material Name</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Material name"
+                [ngModel]="fMaterialName()"
+                (ngModelChange)="fMaterialName.set($event)"
+                (click)="$event.stopPropagation()"
+                (keydown)="$event.stopPropagation()"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">{{ row.materialName }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="categoryName">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="categoryName">Category</th>
+          <td mat-cell *matCellDef="let row" class="muted">{{ row.categoryName }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="supplierName">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="supplierName">Supplier</th>
+          <td mat-cell *matCellDef="let row" class="muted" [matTooltip]="row.supplierCode ?? ''">
+            {{ row.supplierName ?? '—' }}
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="uomCode">
+          <th mat-header-cell *matHeaderCellDef>UOM</th>
+          <td mat-cell *matCellDef="let row" class="muted">{{ row.uomCode }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="defaultWarehouseCode">
+          <th mat-header-cell *matHeaderCellDef>Warehouse / Location</th>
+          <td mat-cell *matCellDef="let row" class="muted" [matTooltip]="row.defaultBinName ?? ''">
+            {{ row.destinationWarehouseCode || row.defaultWarehouseCode || '—' }}
+            @if (row.defaultBinCode) {
+              <span class="code" style="margin-left:4px;font-size:11.5px;">{{ row.defaultBinCode }}</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="expiryDate">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="expiryDate">Expiry Date</th>
+          <td mat-cell *matCellDef="let row">
+            @let state = expiryState(row.expiryDate);
+            @if (state === 'none') {
+              <span class="muted">No Expiry</span>
+            } @else if (state === 'expired') {
+              <span class="flag" style="background:#fee2e2;color:#b91c1c;" matTooltip="Expired — hidden on Inbound/Outbound request screens">
+                Expired ({{ row.expiryDate | date: 'dd/MM/yyyy' }})
+              </span>
+            } @else if (state === 'soon') {
+              <span class="flag" style="background:#fef3c7;color:#b45309;">
+                {{ row.expiryDate | date: 'dd/MM/yyyy' }}
+              </span>
+            } @else {
+              <span class="flag flag--on">
+                {{ row.expiryDate | date: 'dd/MM/yyyy' }}
+              </span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="flags">
+          <th mat-header-cell *matHeaderCellDef>Policy Flags</th>
+          <td mat-cell *matCellDef="let row">
+            <div class="flag-group">
+              <span
+                class="flag"
+                [class.flag--on]="row.budgetRequired"
+                [class.flag--off]="!row.budgetRequired"
+                [matTooltip]="row.budgetRequired ? 'Budget check required' : 'Exempt from budget check'"
+              >Budget</span>
+              <span
+                class="flag"
+                [class.flag--on]="row.packingRequired"
+                [class.flag--off]="!row.packingRequired"
+                [matTooltip]="row.packingRequired ? 'Must split packages by Master Size' : 'Loose quantities allowed'"
+              >Packing</span>
+              <span
+                class="flag"
+                [class.flag--on]="row.fifoRequired"
+                [class.flag--off]="!row.fifoRequired"
+                [matTooltip]="row.fifoRequired ? 'Enforce oldest-lot picking' : 'FIFO advisory only'"
+              >FIFO</span>
+            </div>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="masterMaterialSize">
+          <th mat-header-cell *matHeaderCellDef class="numeric">Master Size</th>
+          <td mat-cell *matCellDef="let row" class="numeric">{{ row.masterMaterialSize }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="allowSizeRounding">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="allowSizeRounding">Size Rounding</th>
+          <td mat-cell *matCellDef="let row">
+            <span
+              class="flag"
+              [class.flag--on]="row.allowSizeRounding"
+              [class.flag--off]="!row.allowSizeRounding"
+              [matTooltip]="
+                row.allowSizeRounding
+                  ? 'Must order/receive in multiples of Master Size for export & supplier orders'
+                  : 'Size rounding not required — fractional quantities allowed'
+              "
+            >
+              {{ row.allowSizeRounding ? 'Rounded' : 'Fractional' }}
+            </span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="standardPrice">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="standardPrice" class="numeric">Unit Price</th>
+          <td mat-cell *matCellDef="let row" class="numeric">
+            {{ row.standardPrice | currency: 'VND' : 'symbol' : '1.0-0' : 'vi' }}
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <td mat-cell *matCellDef="let row">
+            <span class="flag" [class.flag--on]="row.isActive" [class.flag--off]="!row.isActive">
+              {{ row.isActive ? 'Active' : 'Inactive' }}
+            </span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef aria-label="Actions"></th>
+          <td mat-cell *matCellDef="let row">
+            <!-- In tem là thao tác chỉ đọc nên không khóa sau quyền sửa:
+                 thủ kho cần in lại tem mà không được phép đổi vật tư. -->
+            <button mat-icon-button [matMenuTriggerFor]="rowMenu" aria-label="Actions">
+              <mat-icon>more_vert</mat-icon>
+            </button>
+            <mat-menu #rowMenu="matMenu">
+              @if (qrMigrated) {
+              <button mat-menu-item (click)="printQr(row)">
+                <mat-icon>qr_code_2</mat-icon>
+                <span>Print QR</span>
+              </button>
+              }
+              @if (canUpdate()) {
+                <button mat-menu-item (click)="edit(row)">
+                  <mat-icon>edit</mat-icon>
+                  <span>Edit</span>
+                </button>
+                <button mat-menu-item (click)="toggleActive(row)">
+                  <mat-icon>{{ row.isActive ? 'block' : 'check_circle' }}</mat-icon>
+                  <span>{{ row.isActive ? 'Deactivate' : 'Activate' }}</span>
+                </button>
+              }
+            </mat-menu>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+      </table>
+    </div>
+
+    @if (!loading() && rows().length === 0) {
+      <div class="empty-state">
+        <mat-icon>inbox</mat-icon>
+        <p>No materials match the current filters.</p>
+      </div>
+    }
+
+    <mat-paginator
+      [length]="totalCount()"
+      [pageIndex]="pageIndex"
+      [pageSize]="pageSize"
+      [pageSizeOptions]="[10, 20, 50, 100]"
+      (page)="onPageChange($event)"
+      showFirstLastButtons
+      hidePageSize
+    />
+  </mat-card>
+
+  <!-- Trang tem mã part. Ẩn trên màn hình, chỉ hiện khi in (xem .scss).
+       Kiểu .pv-* nằm ở styles.scss, dùng chung với tem kiện của PO và Inbound. -->
+  @if (labelRows().length > 0) {
+    <section class="print-voucher print-voucher--detail">
+      <section class="pv-labels pv-labels--parts">
+        <div class="pv-head">
+          <div class="pv-head__left">
+            <div class="pv-company">Material Management System</div>
+            <h1 class="pv-title">Part Code QR Labels</h1>
+            <div class="pv-number">{{ labelRows().length }} part codes</div>
+          </div>
+        </div>
+
+        <div class="pv-labels__grid">
+          @for (item of labelRows(); track item.id) {
+            <div class="pv-label-card">
+              <div class="pv-label-card__head">
+                <span class="pv-label-card__pkg">{{ item.materialCode }}</span>
+                @if (item.uomCode) {
+                  <span class="pv-label-card__carton">{{ item.uomCode }}</span>
+                }
+              </div>
+              <div class="pv-label-card__body">
+                <div class="pv-label-card__qr">
+                  <!-- Tem part dán lên kệ, quét từ xa hơn tem kiện nên QR to
+                       gấp đôi (96 -> 200). API trả ảnh 290px nên vẫn sắc nét. -->
+                  <app-qr-code [payload]="item.materialCode" [size]="200" [showCaption]="false" />
+                </div>
+                <div class="pv-label-card__info">
+                  <div class="pv-label-card__name">{{ item.materialName }}</div>
+                  @if (item.categoryName) {
+                    <div class="pv-label-card__meta">Category: {{ item.categoryName }}</div>
+                  }
+                  @if (item.defaultWarehouseCode) {
+                    <div class="pv-label-card__meta">
+                      Location: {{ item.defaultWarehouseCode
+                      }}{{ item.defaultBinCode ? ' · Bin ' + item.defaultBinCode : '' }}
+                    </div>
+                  }
+                  @if (item.packingRequired && item.masterMaterialSize > 0) {
+                    <div class="pv-label-card__meta">
+                      Pack size: {{ item.masterMaterialSize }} {{ item.uomCode }}
+                    </div>
+                  }
+                  @if (item.supplierName) {
+                    <div class="pv-label-card__meta">Supplier: {{ item.supplierName }}</div>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+
+        <footer class="pv-foot">
+          Printed {{ printedAt | date: 'dd/MM/yyyy HH:mm' }} · Scan this QR on the Barcode Picking
+          and Barcode Receiving screens.
+        </footer>
+      </section>
+    </section>
+  }
+</div>

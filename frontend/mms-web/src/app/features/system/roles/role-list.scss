@@ -1,0 +1,28 @@
+.code {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-weight: 600;
+}
+
+.policy-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 420px;
+  padding: 6px 0;
+}
+
+.policy-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.policy-tag--more {
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  cursor: help;
+}

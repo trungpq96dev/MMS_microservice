@@ -1,0 +1,92 @@
+<div class="login">
+  <mat-card class="login__card" appearance="outlined">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <mat-card-content class="login__content">
+      <div class="login__brand">
+        <mat-icon class="login__logo">precision_manufacturing</mat-icon>
+        <h1 class="login__title">MMS GPS Demo</h1>
+        <p class="login__subtitle">Factory Material &amp; Warehouse Management System</p>
+      </div>
+
+      <form [formGroup]="form" (ngSubmit)="submit()" class="login__form">
+        <mat-form-field appearance="outline">
+          <mat-label>Username</mat-label>
+          <input
+            matInput
+            formControlName="userName"
+            autocomplete="username"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <mat-icon matSuffix>person</mat-icon>
+          @if (form.controls.userName.touched && form.controls.userName.hasError('required')) {
+            <mat-error>Please enter your username.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Password</mat-label>
+          <input
+            matInput
+            formControlName="password"
+            autocomplete="current-password"
+            [type]="hidePassword() ? 'password' : 'text'"
+          />
+          <button
+            mat-icon-button
+            matSuffix
+            type="button"
+            (click)="hidePassword.set(!hidePassword())"
+            [attr.aria-label]="hidePassword() ? 'Show password' : 'Hide password'"
+          >
+            <mat-icon>{{ hidePassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          </button>
+          @if (form.controls.password.touched && form.controls.password.hasError('required')) {
+            <mat-error>Please enter your password.</mat-error>
+          }
+        </mat-form-field>
+
+        @if (errorMessage(); as message) {
+          <div class="login__error" role="alert">
+            <mat-icon>error_outline</mat-icon>
+            <span>{{ message }}</span>
+          </div>
+        }
+
+        <button
+          mat-flat-button
+          color="primary"
+          type="submit"
+          class="login__submit"
+          [disabled]="loading()"
+        >
+          {{ loading() ? 'Signing in…' : 'Sign in' }}
+        </button>
+      </form>
+
+      <div class="login__demo">
+        <div class="login__demo-title muted">Demo accounts — click to autofill</div>
+        <div class="login__demo-list">
+          @for (account of demoAccounts; track account.userName) {
+            <button
+              mat-stroked-button
+              type="button"
+              class="login__demo-chip"
+              (click)="fillAccount(account.userName)"
+            >
+              <span class="login__demo-user">{{ account.userName }}</span>
+              <span class="login__demo-label muted">{{ account.label }}</span>
+            </button>
+          }
+        </div>
+        <p class="login__demo-hint muted">
+          Password is configured under <code>DemoUsers:DefaultPassword</code> in
+          <code>appsettings.Development.json</code>.
+        </p>
+      </div>
+    </mat-card-content>
+  </mat-card>
+</div>

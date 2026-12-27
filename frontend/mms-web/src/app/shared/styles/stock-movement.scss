@@ -1,0 +1,363 @@
+.stock-page {
+  padding: 20px 26px 28px;
+  max-width: 1600px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Trang khít khung hình: cao đúng bằng khung, mọi thứ bên trong tự co. */
+:host:has(.stock-page--fit) {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+
+.stock-page--fit {
+  box-sizing: border-box;
+  height: 100%;
+  max-width: none;
+  padding-bottom: 18px;
+  gap: 12px;
+  overflow: hidden;
+
+  /* Chỉ khung hai cột được co giãn; các khối trên giữ nguyên chiều cao thật. */
+  > * {
+    flex: 0 0 auto;
+  }
+
+  > .fit-split,
+  > .table-card--fit {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .mat-mdc-card.table-card--fit .mat-mdc-card-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Bảng nằm thẳng trong thẻ (không qua tab) chiếm phần cao còn lại và tự cuộn. */
+  .mat-mdc-card.table-card--fit .mat-mdc-card-content > .table-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  /* Bảng trong tab: nhóm tab chiếm hết phần cao còn lại của thẻ. */
+  .mat-mdc-tab-group {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Bảng chi tiết nằm trong tab, cho cuộn trong khung thẻ chứ không đẩy trang dài ra. */
+  .detail-card {
+    .mat-mdc-tab-group {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .table-scroll {
+      max-height: 100%;
+      overflow: auto;
+    }
+  }
+}
+
+.fit-split__detail {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fit-split--one .fit-split__detail {
+  display: none;
+}
+
+.stock-page__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--mms-border);
+  flex-wrap: wrap;
+}
+
+.stock-page__lead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.stock-page__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--mms-text);
+  letter-spacing: -0.02em;
+}
+
+.stock-page__subtitle {
+  margin: 3px 0 0;
+  color: var(--mms-muted);
+  font-size: 13px;
+}
+
+.stock-page__actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.kpi-card {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-radius: var(--mms-radius) !important;
+  border: 1px solid var(--mms-border) !important;
+  background: var(--mms-surface) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07) !important;
+    border-color: #cbd8ee !important;
+  }
+}
+
+.kpi-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  flex-shrink: 0;
+}
+
+.kpi-card__icon--in {
+  background: linear-gradient(135deg, #dcfce7, #ecfdf5);
+  color: var(--mms-success);
+}
+
+.kpi-card__icon--out {
+  background: linear-gradient(135deg, #dbeafe, #eff6ff);
+  color: var(--mms-primary);
+}
+
+.kpi-card__icon--warn {
+  background: linear-gradient(135deg, #fef3c7, #fffbeb);
+  color: var(--mms-warning);
+}
+
+.kpi-card__value {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--mms-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-card__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mms-text-secondary);
+  margin-top: 3px;
+}
+
+.kpi-card__hint {
+  font-size: 11.5px;
+  color: var(--mms-muted);
+  margin-top: 2px;
+}
+
+.filter-bar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 12px 14px;
+  background: var(--mms-surface);
+  border: 1px solid var(--mms-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+}
+
+.filter-bar__field {
+  min-width: 170px;
+}
+
+.filter-bar__search {
+  flex: 1 1 240px;
+  min-width: 220px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.stock-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+.stock-table th,
+.stock-table td {
+  padding: 10px 13px;
+  text-align: left;
+  border-bottom: 1px solid #eef2f7;
+  font-size: 13px;
+}
+
+.stock-table th {
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--mms-text-secondary);
+  background: #f1f6fe;
+  border-bottom: 1px solid #dbe6f5;
+  white-space: nowrap;
+}
+
+.stock-table tr:hover td {
+  background: #f8fbff;
+}
+
+.num {
+  text-align: right !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-weight: 600;
+  color: var(--mms-text);
+}
+
+.muted {
+  color: var(--mms-muted);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.badge--in {
+  background: var(--mms-success-soft);
+  color: var(--mms-success-text);
+}
+
+.badge--out {
+  background: var(--mms-primary-soft);
+  color: var(--mms-primary-text);
+}
+
+.badge--transfer {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
+.badge--short {
+  background: var(--mms-warning-soft);
+  color: var(--mms-warning-text);
+}
+
+.link-code {
+  color: var(--mms-primary);
+  text-decoration: none;
+  font-weight: 700;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.empty-state {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--mms-muted);
+}
+
+.section-heading {
+  margin: 18px 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+/* Ruột mat-tab-group do Material dựng nên phải với qua ::ng-deep mới chỉnh được. */
+:host ::ng-deep .detail-card .mat-mdc-tab-body-wrapper {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+:host ::ng-deep .detail-card .mat-mdc-tab-body,
+:host ::ng-deep .detail-card .mat-mdc-tab-body-content {
+  height: 100%;
+}
+
+/*
+ * Ruột của mat-tab-group do Material dựng, không mang attribute của component
+ * nên phải với qua ::ng-deep. Nội dung mỗi tab xếp dọc: tiêu đề và phân trang
+ * giữ nguyên chiều cao, bảng chia nhau phần còn lại và tự cuộn trong khung.
+ */
+:host ::ng-deep .stock-page--fit .mat-mdc-tab-body-wrapper {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+:host ::ng-deep .stock-page--fit .mat-mdc-tab-body {
+  height: 100%;
+}
+
+:host ::ng-deep .stock-page--fit .mat-mdc-tab-body-content {
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* flex-basis 0: hai bảng trong cùng một tab chia đôi chiều cao, không bảng nào
+   bị ép còn vài dòng chỉ vì nội dung bảng kia dài hơn. */
+:host ::ng-deep .stock-page--fit .mat-mdc-tab-body-content > .table-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+:host ::ng-deep .stock-page--fit .mat-mdc-tab-body-content > .mat-mdc-paginator,
+:host ::ng-deep .stock-page--fit .mat-mdc-tab-body-content > .section-heading,
+:host ::ng-deep .stock-page--fit .mat-mdc-tab-body-content > .empty-state {
+  flex: 0 0 auto;
+}

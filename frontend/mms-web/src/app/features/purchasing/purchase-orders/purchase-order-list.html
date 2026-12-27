@@ -1,0 +1,158 @@
+<div class="page page--fit">
+  <div class="page__header">
+    <div>
+      <h1 class="page__title">Purchase Orders</h1>
+      <p class="page__subtitle">
+        Package QR codes are generated when an order is sent to the supplier. Upon delivery, warehouse staff scan those exact codes.
+      </p>
+    </div>
+
+    @if (canWrite()) {
+      <button mat-flat-button color="primary" routerLink="/purchase-orders/new">
+        <mat-icon>add</mat-icon>
+        Create Purchase Order
+      </button>
+    }
+  </div>
+
+  <app-filter-bar [loading]="loading()" (search)="applyFilters()" (reset)="resetFilters()" (refresh)="load()">
+    <select class="fb-select" title="Status" [ngModel]="status()" (ngModelChange)="status.set($event)">
+      <option [ngValue]="null">All statuses</option>
+      @for (option of statusOptions; track option) {
+        <option [ngValue]="option">{{ statusLabel(option) }}</option>
+      }
+    </select>
+    @if (canWrite()) {
+      <button type="button" class="fb-toggle" [class.fb-toggle--on]="onlyMine()" (click)="onlyMine.set(!onlyMine())">
+        <mat-icon>{{ onlyMine() ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+        <span>My orders only</span>
+      </button>
+    }
+  </app-filter-bar>
+
+  <mat-card class="table-card table-card--fit" appearance="outlined">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div
+      class="table-scroll table-scroll--fit"
+      appAutoRows
+      [autoRowsCurrent]="pageSize"
+      (autoRows)="onAutoRows($event)"
+      (keydown.enter)="applyFilters()"
+    >
+      <table mat-table [dataSource]="rows()">
+        <ng-container matColumnDef="poNumber">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>PO Number</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="PO number"
+                [ngModel]="fPoNumber()"
+                (ngModelChange)="fPoNumber.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <div class="code">{{ row.poNumber }}</div>
+            <div class="muted small">{{ row.lineCount }} line item(s)</div>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="supplierName">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Supplier</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Supplier name"
+                [ngModel]="fSupplier()"
+                (ngModelChange)="fSupplier.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row" class="supplier">{{ row.supplierName }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="createdBy">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Created By</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Created by"
+                [ngModel]="fCreatedBy()"
+                (ngModelChange)="fCreatedBy.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">{{ row.createdByFullName || '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="warehouseCode">
+          <th mat-header-cell *matHeaderCellDef>Receiving Warehouse</th>
+          <td mat-cell *matCellDef="let row">{{ row.warehouseCode }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="orderDate">
+          <th mat-header-cell *matHeaderCellDef>Order Date</th>
+          <td mat-cell *matCellDef="let row">{{ row.orderDate | date: 'dd/MM/yyyy' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="expectedDate">
+          <th mat-header-cell *matHeaderCellDef>Expected Date</th>
+          <td mat-cell *matCellDef="let row">
+            {{ row.expectedDate ? (row.expectedDate | date: 'dd/MM/yyyy') : '—' }}
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <td mat-cell *matCellDef="let row">
+            <span class="chip" [class]="'chip--' + statusTone(row.status)">
+              {{ row.statusLabel }}
+            </span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="progress">
+          <th mat-header-cell *matHeaderCellDef class="num">Received</th>
+          <td mat-cell *matCellDef="let row" class="num">{{ row.receivedPercent }}%</td>
+        </ng-container>
+
+        <ng-container matColumnDef="totalAmount">
+          <th mat-header-cell *matHeaderCellDef class="num">Total Amount</th>
+          <td mat-cell *matCellDef="let row" class="num">{{ row.totalAmount | number }}</td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr
+          mat-row
+          *matRowDef="let row; columns: displayedColumns"
+          class="clickable"
+          [class.row--highlight]="highlightedId() === row.id"
+          (click)="open(row)"
+        ></tr>
+      </table>
+    </div>
+
+    @if (!loading() && rows().length === 0) {
+      <p class="empty">No purchase orders found.</p>
+    }
+
+    <mat-paginator
+      [length]="totalCount()"
+      [pageIndex]="pageIndex"
+      [pageSize]="pageSize"
+      [pageSizeOptions]="[10, 20, 50]"
+      (page)="onPageChange($event)"
+      showFirstLastButtons
+      hidePageSize
+    />
+  </mat-card>
+</div>

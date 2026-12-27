@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BuildingBlocks/MMS.BuildingBlocks/MMS.BuildingBlocks.csproj" />
+    <Project Path="src/Contracts/MMS.Contracts/MMS.Contracts.csproj" />
+    <Project Path="src/Gateway/MMS.Gateway/MMS.Gateway.csproj" />
+    <Project Path="src/Services/Identity/MMS.Identity.Api/MMS.Identity.Api.csproj" />
+    <Project Path="src/Services/MasterData/MMS.MasterData.Api/MMS.MasterData.Api.csproj" />
+    <Project Path="src/Services/Procurement/MMS.Procurement.Api/MMS.Procurement.Api.csproj" />
+    <Project Path="src/Services/Requisition/MMS.Requisition.Api/MMS.Requisition.Api.csproj" />
+    <Project Path="src/Services/Warehouse/MMS.Warehouse.Api/MMS.Warehouse.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MMS.IntegrationTests/MMS.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

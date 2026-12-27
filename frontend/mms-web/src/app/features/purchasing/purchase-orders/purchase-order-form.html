@@ -1,0 +1,205 @@
+<div class="page">
+  <div class="page__header">
+    <div class="page__header-lead">
+      <div class="page__badge">
+        <mat-icon>receipt_long</mat-icon>
+      </div>
+      <div>
+        <h1 class="page__title">
+          {{ isEdit() ? 'Edit Purchase Order ' + (editingNumber() ?? '') : 'Create Purchase Order' }}
+        </h1>
+        <p class="page__subtitle">
+          Select a supplier from the catalog to automatically email the PO and generate package QR labels upon dispatch.
+        </p>
+      </div>
+    </div>
+
+    <button mat-stroked-button routerLink="/purchase-orders">
+      <mat-icon>arrow_back</mat-icon>
+      Back
+    </button>
+  </div>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Order Details</mat-card-title>
+      </mat-card-header>
+
+      <mat-card-content>
+        <div class="po__form-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Select Supplier (from catalog)</mat-label>
+            <mat-select
+              formControlName="supplierId"
+              (selectionChange)="onSupplierChange($event.value)"
+            >
+              <mat-option [value]="null">-- Enter supplier manually --</mat-option>
+              @for (s of suppliers()?.items ?? []; track s.id) {
+                <mat-option [value]="s.id">
+                  {{ s.code }} — {{ s.name }}
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Supplier Email (for PO &amp; QR)</mat-label>
+            <input matInput type="email" formControlName="supplierEmail" placeholder="sales@supplier.com" />
+          </mat-form-field>
+        </div>
+
+        <div class="po__form-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Supplier Name</mat-label>
+            <input matInput formControlName="supplierName" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Supplier Code</mat-label>
+            <input matInput formControlName="supplierCode" />
+          </mat-form-field>
+        </div>
+
+        <div class="po__form-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Receiving Warehouse</mat-label>
+            <mat-select
+              formControlName="warehouseId"
+              (selectionChange)="onWarehouseChange($event.value)"
+            >
+              @for (warehouse of warehouses()?.items ?? []; track warehouse.id) {
+                <mat-option [value]="warehouse.id">
+                  {{ warehouse.code }} — {{ warehouse.name }}
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Storage Bin</mat-label>
+            <mat-select formControlName="binId">
+              <mat-option [value]="null">Unspecified</mat-option>
+              @for (bin of bins(); track bin.id) {
+                <mat-option [value]="bin.id">{{ bin.code }} — {{ bin.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        <div class="po__form-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Order Date</mat-label>
+            <input matInput [matDatepicker]="orderPicker" formControlName="orderDate" />
+            <mat-datepicker-toggle matIconSuffix [for]="orderPicker" />
+            <mat-datepicker #orderPicker />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Expected Delivery Date</mat-label>
+            <input matInput [matDatepicker]="expectedPicker" formControlName="expectedDate" />
+            <mat-datepicker-toggle matIconSuffix [for]="expectedPicker" />
+            <mat-datepicker #expectedPicker />
+          </mat-form-field>
+        </div>
+
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>Notes</mat-label>
+          <textarea matInput rows="2" formControlName="notes"></textarea>
+        </mat-form-field>
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card appearance="outlined" formArrayName="lines">
+      <mat-card-header>
+        <mat-card-title>Order Lines</mat-card-title>
+      </mat-card-header>
+
+      <mat-card-content>
+        @for (line of lines.controls; track $index; let i = $index) {
+          <div class="po__line-row" [formGroupName]="i">
+            <mat-form-field appearance="outline">
+              <mat-label>Material</mat-label>
+              <mat-select
+                formControlName="materialId"
+                (selectionChange)="onMaterialChange(i, $event.value)"
+              >
+                @for (material of materialOptions()?.items ?? []; track material.id) {
+                  <mat-option [value]="material.id">
+                    {{ material.materialCode }} — {{ material.materialName }}
+                  </mat-option>
+                }
+              </mat-select>
+              @if (packageCount(i) > 0) {
+                <mat-hint>Will generate {{ packageCount(i) }} package QR code(s) when sent</mat-hint>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Order Quantity</mat-label>
+              <input
+                matInput
+                type="number"
+                min="0.0001"
+                formControlName="orderedQuantity"
+                (input)="recalculate()"
+              />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Unit Price</mat-label>
+              <input
+                matInput
+                type="number"
+                min="0"
+                formControlName="unitPrice"
+                (input)="recalculate()"
+              />
+              <mat-hint>{{ lineAmount(i) | number }} ₫</mat-hint>
+            </mat-form-field>
+
+            <button
+              mat-icon-button
+              type="button"
+              matTooltip="Remove line"
+              [disabled]="lines.length === 1"
+              (click)="removeLine(i)"
+            >
+              <mat-icon>delete</mat-icon>
+            </button>
+          </div>
+        }
+
+        <button mat-stroked-button type="button" (click)="addLine()">
+          <mat-icon>add</mat-icon>
+          Add Line
+        </button>
+
+        <div class="po__total">
+          <span>Order Total:</span>
+          <span>{{ total() | number }} ₫</span>
+        </div>
+      </mat-card-content>
+    </mat-card>
+
+    @if (errorMessage()) {
+      <p class="error-text">{{ errorMessage() }}</p>
+    }
+
+    @if (saving()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div class="po__actions">
+      <button mat-flat-button color="primary" type="submit" [disabled]="saving()">
+        <mat-icon>save</mat-icon>
+        Save Draft
+      </button>
+      <button mat-button type="button" routerLink="/purchase-orders">Cancel</button>
+    </div>
+  </form>
+</div>

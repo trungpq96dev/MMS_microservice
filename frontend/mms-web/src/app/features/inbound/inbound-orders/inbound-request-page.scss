@@ -1,0 +1,79 @@
+:host { display: block; height: 100%; }
+
+.inb-page { height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 14px 24px 12px; box-sizing: border-box; }
+.inb-page *, .inb-page *::before, .inb-page *::after { box-sizing: border-box; }
+
+.inb-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.inb-head__title { margin: 0; font-size: 20px; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; line-height: 1.2; }
+.inb-head__sub { margin: 2px 0 0; font-size: 12.5px; color: #64748b; }
+.btn-create { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border: 0; border-radius: 9px; background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25); &:hover { background: linear-gradient(135deg, #1e40af, #1d4ed8); } mat-icon { font-size: 18px; width: 18px; height: 18px; } }
+
+/* Ô tìm số phiếu trên thanh lọc: hẹp lại để các bộ lọc còn lại vẫn nằm một hàng. */
+.fb-search--req { flex: 0 0 260px; min-width: 200px; max-width: 300px; }
+
+.f-dates { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 12px; color: #64748b; mat-icon { font-size: 15px; width: 15px; height: 15px; } input { border: 0; outline: none; font-size: 12px; color: #0f172a; background: transparent; width: 108px; } }
+.f-mine--on { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+
+/* Chia đôi với bảng chi tiết: 42% cũ chỉ còn chỗ cho hai dòng ở màn 768px.
+   Phần chi tiết (.detail-grid) tự cuộn bên trong nên thấp đi vẫn đủ xem. */
+.inb-card { flex: 1 1 50%; min-height: 150px; display: flex; flex-direction: column; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04); overflow: hidden; }
+/* Chỉ cuộn ngang; số dòng mỗi trang do AutoRowsDirective tính cho vừa cao. */
+.table-scroll { flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; }
+.inb-table { width: 100%; border-collapse: collapse; min-width: 1060px; th { position: sticky; top: 0; z-index: 2; background: #f1f6fe; color: #334155; font-size: 12px; font-weight: 700; padding: 8px 10px; text-align: left; border-bottom: 1px solid #e2e8f0; white-space: nowrap; } td { padding: 7px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12.5px; color: #0f172a; white-space: nowrap; } }
+.inb-row { cursor: pointer; transition: background 0.12s; &:hover { background: #f8fbff; } }
+.inb-row--active { background: #eff6ff !important; }
+.c-stt { width: 42px; text-align: center !important; font-weight: 700; }
+.c-code { font-family: Consolas, monospace; font-weight: 700; color: #1e293b; }
+.c-num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.c-act { text-align: center !important; width: 82px; }
+.strong { font-weight: 700; }
+.sup-name { font-weight: 600; color: #0f172a; }
+.sup-code { font-size: 11.5px; color: #64748b; margin-left: 4px; font-family: Consolas, monospace; }
+.dept-tag { margin-left: 5px; padding: 1px 6px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; }
+.rec-done { color: #15803d; font-weight: 600; }
+.bad-qty { color: #dc2626; font-weight: 700; }
+.st-group { display: inline-flex; align-items: center; gap: 5px; }
+.btn-view { border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; font-size: 12px; font-weight: 600; mat-icon { font-size: 14px; width: 14px; height: 14px; } &:hover { background: #dbeafe; } }
+
+.empty-box { padding: 26px 16px; text-align: center; color: #64748b; mat-icon { font-size: 36px; width: 36px; height: 36px; opacity: 0.45; } p { margin: 5px 0 0; font-size: 13px; } }
+.inb-pager { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 14px; border-top: 1px solid #e2e8f0; background: #fafcff; font-size: 12px; color: #475569; }
+.inb-pager__right { display: flex; align-items: center; gap: 12px; }
+.inb-pager__pages { display: inline-flex; align-items: center; gap: 3px; }
+
+.tab-pills { display: inline-flex; align-items: center; gap: 5px; }
+.tab-pill { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 11px; border: 1px solid #bfdbfe; border-radius: 999px; background: #fff; color: #1e3a8a; font-size: 12px; font-weight: 600; cursor: pointer; mat-icon { font-size: 15px; width: 15px; height: 15px; } &:hover { background: #eff6ff; } }
+.tab-pill--on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; &:hover { background: #1e40af; } }
+.tab-pill--recv { border-color: #86efac; color: #15803d; &.tab-pill--on { background: #15803d; border-color: #15803d; color: #fff; } }
+
+.detail-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 300px; gap: 18px; padding: 12px 18px; }
+.sub-table { min-width: 780px; }
+.sub-meta { font-size: 11.5px; color: #475569; }
+.tot-amt { font-size: 15.5px; color: #1e3a8a; }
+
+.qr-pane, .recv-pane { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 18px; display: flex; flex-direction: column; gap: 10px; }
+.qr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.qr-card { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fafcff; }
+.r-in { width: 84px; height: 30px; padding: 0 7px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 12.5px; outline: none; &:focus { border-color: #2563eb; } }
+.r-in--txt { width: 100%; }
+.recv-bar { display: flex; align-items: center; gap: 10px; }
+
+@media (max-width: 1180px) {
+  .inb-page { padding: 14px 16px 20px; }
+  .detail-grid { grid-template-columns: 1fr; }
+}
+
+/* Chỉ màn thật hẹp mới cho trang dài ra và cuộn; 1180px còn là laptop. */
+@media (max-width: 900px) {
+  .inb-page { height: auto; overflow: visible; }
+  .detail-panel { max-height: none; }
+}
+
+/* ---------------------------------------------------------------- in phiếu -- */
+/* Kiểu .pv-* nằm ở styles.scss, dùng chung với Issue Request, PO, Transfer. */
+.print-voucher { display: none; }
+
+@media print {
+  :host { height: auto; }
+  .inb-page { height: auto; overflow: visible; display: block; padding: 0; }
+  .inb-page > :not(.print-voucher) { display: none !important; }
+}

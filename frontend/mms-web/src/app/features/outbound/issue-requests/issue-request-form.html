@@ -1,0 +1,330 @@
+<div class="req-page" [class.req-page--dialog]="!!dialogRef">
+  <!-- TOP HEADER -->
+  <header class="req-header">
+    <div class="req-header__left">
+      <div class="req-header__icon">
+        <mat-icon>inventory_2</mat-icon>
+      </div>
+      <div>
+        <h1 class="req-header__title">Create Material Issue Request</h1>
+        <p class="req-header__sub">Add the required materials and submit for approval</p>
+      </div>
+    </div>
+
+    @if (dialogRef) {
+      <button type="button" class="btn-back" (click)="closeDialog()" aria-label="Close">
+        <mat-icon>close</mat-icon>
+        <span>Close</span>
+      </button>
+    } @else {
+      <a class="btn-back" routerLink="/issue-requests">
+        <mat-icon>arrow_back</mat-icon>
+        <span>Back</span>
+      </a>
+    }
+  </header>
+
+  @if (saving()) {
+    <mat-progress-bar mode="indeterminate" class="req-progress" />
+  }
+
+  <form [formGroup]="form" (ngSubmit)="save(false)" class="req-body">
+    <!-- CARD 1: REQUEST INFORMATION -->
+    <section class="req-card">
+      <div class="req-card__head req-card__head--tint">
+        <div class="req-card__title-row">
+          <mat-icon class="head-ico">view_in_ar</mat-icon>
+          <h2>Request Information</h2>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-item">
+          <mat-icon class="meta-item__ico">person_outline</mat-icon>
+          <div>
+            <div class="meta-item__label">Requester</div>
+            <div class="meta-item__val">{{ currentUser()?.fullName || '—' }}</div>
+          </div>
+        </div>
+
+        <div class="meta-item">
+          <mat-icon class="meta-item__ico">groups</mat-icon>
+          <div>
+            <div class="meta-item__label">Department</div>
+            <div class="meta-item__val">{{ departmentDisplay() }}</div>
+          </div>
+        </div>
+
+        <div class="meta-item">
+          <mat-icon class="meta-item__ico">calendar_today</mat-icon>
+          <div>
+            <div class="meta-item__label">Request Date</div>
+            <div class="meta-item__val">{{ today | date: 'dd/MM/yyyy' }}</div>
+          </div>
+        </div>
+
+        <div class="meta-item" [matTooltip]="leaderTooltip()">
+          <mat-icon class="meta-item__ico">verified_user</mat-icon>
+          <div>
+            <div class="meta-item__label">Leader Approval</div>
+            <div class="meta-item__leader">
+              <span class="meta-item__val">{{ leaderDisplay() }}</span>
+              <span class="status-pill">Pending</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="meta-item">
+          <mat-icon class="meta-item__ico">account_balance</mat-icon>
+          <div>
+            <div class="meta-item__label">Cost Center <span class="req-star">*</span></div>
+            <mat-select
+              class="cc-select"
+              formControlName="costCenterId"
+              panelWidth="auto"
+              placeholder="— No Cost Center —"
+              [disabled]="costCenters().length === 0"
+            >
+              <mat-select-trigger>{{ selectedCostCenterCode() }}</mat-select-trigger>
+              @for (cc of costCenters(); track cc.id) {
+                <mat-option [value]="cc.id">
+                  <strong>{{ cc.code }}</strong> · {{ cc.name }}
+                </mat-option>
+              }
+            </mat-select>
+          </div>
+        </div>
+
+        <div class="meta-item">
+          <mat-icon class="meta-item__ico">event</mat-icon>
+          <div>
+            <div class="meta-item__label">Expected Receipt Date <span class="req-star">*</span></div>
+            <input
+              type="date"
+              class="fb-input"
+              formControlName="requiredDate"
+              required
+              [min]="minRequiredDate"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CARD 2: MATERIAL LIST -->
+    <section class="req-card">
+      <div class="req-card__head">
+        <div>
+          <div class="req-card__title-row">
+            <mat-icon class="head-ico">view_in_ar</mat-icon>
+            <h2>Material List</h2>
+          </div>
+          <p class="req-card__sub">Type a material code or name directly in the table for quick suggestions. Unit prices are populated automatically.</p>
+        </div>
+      </div>
+
+      <!-- Materials Table -->
+      <div class="table-wrap" formArrayName="lines">
+        <table class="mat-table">
+          <thead>
+            <tr>
+              <th class="col-stt">#</th>
+              <th class="col-code">Code</th>
+              <th class="col-mat">Material Name</th>
+              <th class="col-uom">UoM</th>
+              <th class="col-stock">Size</th>
+              <th class="col-qty">Qty</th>
+              <th class="col-price">Unit Price</th>
+              <th class="col-amt">Amount</th>
+              <th class="col-act"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of lines.controls; track $index; let i = $index) {
+              @let mat = materialById(line.value.materialId ?? 0);
+              <tr [formGroupName]="i">
+                <td class="col-stt">{{ i + 1 }}</td>
+
+                <td class="col-code">{{ mat?.materialCode || '—' }}</td>
+
+                <td class="col-mat">
+                  @if (mat) {
+                    <div class="mat-cell">
+                      <div class="mat-thumb">
+                        <mat-icon>{{ materialIcon(mat) }}</mat-icon>
+                      </div>
+                      <div class="mat-cell__info">
+                        <div class="mat-cell__name">{{ mat.materialName }}</div>
+                        <div class="mat-cell__cat">
+                          {{ mat.categoryName || 'Production Material' }}
+                          @if (!mat.budgetRequired) {
+                            <span class="exempt-tag">Budget Exempt</span>
+                          }
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        class="btn-swap"
+                        (click)="clearRowMaterial(i)"
+                        matTooltip="Change material"
+                      >
+                        <mat-icon>edit</mat-icon>
+                      </button>
+                    </div>
+                  } @else {
+                    <div class="combo-wrap">
+                      <mat-icon class="combo-ico">search</mat-icon>
+                      <input
+                        type="text"
+                        class="combo-input"
+                        formControlName="searchText"
+                        placeholder="Enter material code or name..."
+                        autocomplete="off"
+                        [matAutocomplete]="matAuto"
+                      />
+                      <mat-autocomplete
+                        #matAuto="matAutocomplete"
+                        class="mat-ac-panel"
+                        panelWidth="460px"
+                        [displayWith]="displayMaterial"
+                        (optionSelected)="selectRowMaterial(i, $event.option.value)"
+                      >
+                        @for (m of filteredMaterialsForRow(i); track m.id) {
+                          <mat-option
+                            [value]="m"
+                            [disabled]="isMaterialUsedElsewhere(i, m.id)"
+                          >
+                            <div class="ac-opt">
+                              <div class="ac-opt__main">
+                                <span class="ac-opt__name">{{ m.materialName }}</span>
+                                <span class="ac-opt__meta">
+                                  {{ m.materialCode }} · {{ m.uomCode }}
+                                  @if (isMaterialUsedElsewhere(i, m.id)) {
+                                    · Selected
+                                  }
+                                </span>
+                              </div>
+                              <div class="ac-opt__right">
+                                <span class="stock-pill" [class.stock-pill--empty]="stockOf(m.id) <= 0">
+                                  Stock: {{ stockOf(m.id) | number: '1.0-2' }}
+                                </span>
+                                <span class="ac-opt__price">{{ m.standardPrice | number: '1.0-0' }} ₫</span>
+                              </div>
+                            </div>
+                          </mat-option>
+                        } @empty {
+                          <mat-option disabled>No matching materials found</mat-option>
+                        }
+                      </mat-autocomplete>
+                    </div>
+                  }
+                </td>
+
+                <td class="col-uom">{{ mat?.uomCode || '—' }}</td>
+
+                <td class="col-stock">
+                  @if (mat && mat.packingRequired && mat.masterMaterialSize > 0) {
+                    {{ mat.masterMaterialSize | number: '1.0-2' }}
+                  } @else {
+                    <span class="muted">—</span>
+                  }
+                </td>
+
+                <td class="col-qty">
+                  <input
+                    type="number"
+                    class="qty-input"
+                    min="0.0001"
+                    step="1"
+                    formControlName="requestedQuantity"
+                    (input)="recalculate()"
+                  />
+                </td>
+
+                <td class="col-price">
+                  {{ mat ? ((mat.standardPrice | number: '1.0-0') + ' ₫') : '—' }}
+                </td>
+
+                <td class="col-amt">
+                  {{ mat ? ((lineAmount(i) | number: '1.0-0') + ' ₫') : '—' }}
+                </td>
+
+                <td class="col-act">
+                  <button
+                    type="button"
+                    class="btn-del"
+                    (click)="removeLine(i)"
+                    matTooltip="Remove row"
+                  >
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="add-more-wrap">
+        <button type="button" class="btn-add-more" (click)="addLine()">
+          <mat-icon>add</mat-icon>
+          <span>Add another material</span>
+        </button>
+      </div>
+
+      <!-- NOTES -->
+      <div class="notes-block">
+        <div class="notes-block__label">
+          <mat-icon>edit</mat-icon>
+          <span>Notes</span>
+        </div>
+        <div class="notes-box">
+          <textarea
+            formControlName="notes"
+            maxlength="500"
+            rows="3"
+            placeholder="Enter notes (optional)..."
+          ></textarea>
+          <span class="notes-box__count">{{ notesLength() }} / 500</span>
+        </div>
+      </div>
+    </section>
+
+    @if (errorMessage(); as message) {
+      <div class="form-error" role="alert">
+        <mat-icon>error_outline</mat-icon>
+        <span>{{ message }}</span>
+      </div>
+    }
+
+    <!-- CARD 4: FOOTER ACTIONS -->
+    <footer class="footer-bar">
+      <div class="footer-bar__hint">
+        <mat-icon>info_outline</mat-icon>
+        <span>Please review all information before submitting.</span>
+      </div>
+
+      <div class="footer-bar__actions">
+        <button
+          type="button"
+          class="btn-draft"
+          [disabled]="saving()"
+          (click)="save(false)"
+        >
+          <mat-icon>save</mat-icon>
+          <span>{{ submitMode() === 'draft' ? 'Saving…' : 'Save' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn-submit"
+          [disabled]="saving()"
+          (click)="save(true)"
+        >
+          <mat-icon>send</mat-icon>
+          <span>{{ submitMode() === 'submit' ? 'Submitting…' : 'Submit for Approval' }}</span>
+        </button>
+      </div>
+    </footer>
+  </form>
+</div>

@@ -1,0 +1,520 @@
+<div class="page page--fit">
+  <div class="page__header">
+    <div>
+      <h1 class="page__title">Issue Approval Matrix</h1>
+      <p class="page__subtitle">
+        Level 1 approver, backup approver, and Level 2 GPS reviewer by User / Department / Job Title.
+        Notifications are sent to the Email &amp; Phone listed on each row.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="exporting() || loading()"
+        matTooltip="Download all rows matching the current filters"
+        (click)="exportExcel()"
+      >
+        <mat-icon>file_download</mat-icon>
+        {{ exporting() ? 'Exporting…' : 'Export Excel' }}
+      </button>
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        [disabled]="!canCreate()"
+        [matTooltip]="canCreate() ? 'Create a new approval rule' : 'Your role does not have permission to create rules'"
+        (click)="create()"
+      >
+        <mat-icon>add</mat-icon>
+        New Rule
+      </button>
+    </div>
+  </div>
+
+  <!-- Mỗi cột một ô lọc; thanh này chỉ còn nút chạy, xoá lọc và đổi mật độ dòng. -->
+  <div class="filter-actions">
+    <span class="filter-actions__hint">
+      <mat-icon>filter_alt</mat-icon>
+      Filter each column in the header row, then press Enter or Search.
+      @if (filterCount() > 0) {
+        <strong>{{ filterCount() }} active filter(s)</strong>
+      }
+    </span>
+    <button
+      mat-stroked-button
+      type="button"
+      [matTooltip]="compact() ? 'Switch to comfortable row height' : 'Switch to compact rows — show more rows'"
+      (click)="toggleDensity()"
+    >
+      <mat-icon>{{ compact() ? 'density_medium' : 'density_small' }}</mat-icon>
+      {{ compact() ? 'Comfortable' : 'Compact' }}
+    </button>
+    <button mat-flat-button color="primary" type="button" [disabled]="loading()" (click)="applyFilters()">
+      <mat-icon>search</mat-icon>
+      Search
+    </button>
+    <button mat-stroked-button type="button" [disabled]="loading()" (click)="resetFilters()">
+      <mat-icon>filter_alt_off</mat-icon>
+      Reset
+    </button>
+  </div>
+
+  <mat-card class="table-card table-card--fit" appearance="outlined">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <!-- Chỉ cuộn ngang. Số dòng mỗi trang được tính theo chiều cao còn lại nên
+         không bao giờ phải cuộn dọc. Cột Rule name ghim trái, Actions ghim phải. -->
+    <div
+      #tableScroll
+      class="table-scroll table-scroll--pinned"
+      [class.table-scroll--compact]="compact()"
+      (keydown.enter)="applyFilters()"
+    >
+      <table mat-table [dataSource]="pagedRows()" class="matrix-table">
+        <!-- Rule (ghim trái) -->
+        <ng-container matColumnDef="rule" sticky>
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Rule name</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter rule / note"
+                [ngModel]="fRuleName()"
+                (ngModelChange)="fRuleName.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <div class="rule-cell">
+              <strong>{{ row.ruleName }}</strong>
+              @if (row.note) {
+                <span class="muted note-line" [matTooltip]="row.note">{{ row.note }}</span>
+              }
+            </div>
+          </td>
+        </ng-container>
+
+        <!-- Scope -->
+        <ng-container matColumnDef="scope">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span
+                class="col-head__label"
+                matTooltip="Matching priority: (1) Specific User → (2) Department + Job Title → (3) Department Default"
+              >
+                Scope
+                <mat-icon class="col-head__info">info</mat-icon>
+              </span>
+              <select class="col-filter" [ngModel]="fScope()" (ngModelChange)="fScope.set($event)">
+                <option [ngValue]="null">All</option>
+                <option value="SpecificUser">Specific User</option>
+                <option value="JobTitle">Department + Job Title</option>
+                <option value="DepartmentDefault">Department Default</option>
+              </select>
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <span class="scope-tag" [class]="'scope-tag--' + scopeTone(row)">{{ scopeLabel(row) }}</span>
+          </td>
+        </ng-container>
+
+        <!-- Priority -->
+        <ng-container matColumnDef="priority">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Priority</span>
+              <span class="col-filter col-filter--none">—</span>
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <span class="prio-tag">#{{ row.priority }}</span>
+          </td>
+        </ng-container>
+
+        <!-- Department -->
+        <ng-container matColumnDef="department">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Department</span>
+              <select class="col-filter" [ngModel]="fDepartmentId()" (ngModelChange)="fDepartmentId.set($event)">
+                <option [ngValue]="null">All</option>
+                @for (dept of departments(); track dept.id) {
+                  <option [ngValue]="dept.id">{{ dept.code }} · {{ dept.name }}</option>
+                }
+              </select>
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.departmentName) {
+              <div class="stack">
+                <strong>{{ row.departmentCode }}</strong>
+                <span class="muted">{{ row.departmentName }}</span>
+              </div>
+            } @else {
+              <span class="muted">All departments</span>
+            }
+          </td>
+        </ng-container>
+
+        <!-- Requester (ghim trái) -->
+        <ng-container matColumnDef="requester" sticky>
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Requester</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter requester"
+                [ngModel]="fRequester()"
+                (ngModelChange)="fRequester.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <strong>{{ requesterLabel(row) }}</strong>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="requesterEmail">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Requester email</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter email"
+                [ngModel]="fRequesterEmail()"
+                (ngModelChange)="fRequesterEmail.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.requesterEmail) {
+              <span class="contact">{{ row.requesterEmail }}</span>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="requesterPhone">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Requester phone</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter phone"
+                [ngModel]="fRequesterPhone()"
+                (ngModelChange)="fRequesterPhone.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.requesterPhone) {
+              <span class="contact">{{ row.requesterPhone }}</span>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <!-- Level 1 approver -->
+        <ng-container matColumnDef="leader">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Level 1 approver</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter approver"
+                [ngModel]="fLeader()"
+                (ngModelChange)="fLeader.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <strong>{{ row.leaderFullName }}</strong>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="leaderEmail">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Approver email</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter email"
+                [ngModel]="fLeaderEmail()"
+                (ngModelChange)="fLeaderEmail.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.leaderEmail) {
+              <span class="contact">{{ row.leaderEmail }}</span>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="leaderPhone">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Approver phone</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter phone"
+                [ngModel]="fLeaderPhone()"
+                (ngModelChange)="fLeaderPhone.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.leaderPhone) {
+              <span class="contact">{{ row.leaderPhone }}</span>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <!-- Backup -->
+        <ng-container matColumnDef="backup">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Backup approver</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter backup"
+                [ngModel]="fBackup()"
+                (ngModelChange)="fBackup.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.backupLeaderFullName) {
+              <strong>{{ row.backupLeaderFullName }}</strong>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="backupEmail">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Backup email</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter email"
+                [ngModel]="fBackupEmail()"
+                (ngModelChange)="fBackupEmail.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.backupLeaderEmail) {
+              <span class="contact">{{ row.backupLeaderEmail }}</span>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="backupPhone">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Backup phone</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter phone"
+                [ngModel]="fBackupPhone()"
+                (ngModelChange)="fBackupPhone.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.backupLeaderPhone) {
+              <span class="contact">{{ row.backupLeaderPhone }}</span>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <!-- GPS -->
+        <ng-container matColumnDef="gps">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Level 2 GPS</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter GPS"
+                [ngModel]="fGps()"
+                (ngModelChange)="fGps.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.gpsFullName) {
+              <strong>{{ row.gpsFullName }}</strong>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="gpsEmail">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>GPS email</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter email"
+                [ngModel]="fGpsEmail()"
+                (ngModelChange)="fGpsEmail.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.gpsEmail) {
+              <span class="contact">{{ row.gpsEmail }}</span>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="gpsPhone">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>GPS phone</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter phone"
+                [ngModel]="fGpsPhone()"
+                (ngModelChange)="fGpsPhone.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.gpsPhone) {
+              <span class="contact">{{ row.gpsPhone }}</span>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <!-- CC -->
+        <ng-container matColumnDef="cc">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>CC emails</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Filter CC"
+                [ngModel]="fCc()"
+                (ngModelChange)="fCc.set($event)"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.ccEmails) {
+              <span class="cc-line" [matTooltip]="row.ccEmails">{{ row.ccEmails }}</span>
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+        </ng-container>
+
+        <!-- Status -->
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Status</span>
+              <select class="col-filter" [ngModel]="fActive()" (ngModelChange)="fActive.set($event)">
+                <option [ngValue]="null">All</option>
+                <option [ngValue]="true">Active</option>
+                <option [ngValue]="false">Inactive</option>
+              </select>
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <span class="flag" [class.flag--on]="row.isActive" [class.flag--off]="!row.isActive">
+              {{ row.isActive ? 'Active' : 'Inactive' }}
+            </span>
+          </td>
+        </ng-container>
+
+        <!-- Actions (ghim phải) -->
+        <ng-container matColumnDef="actions" stickyEnd>
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Actions</span>
+              <span class="col-filter col-filter--none">—</span>
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <div class="row-actions">
+              <button
+                mat-icon-button
+                color="primary"
+                [disabled]="!canUpdate()"
+                [matTooltip]="canUpdate() ? 'Update rule' : 'Your role cannot update approval rules'"
+                (click)="edit(row)"
+              >
+                <mat-icon>edit</mat-icon>
+              </button>
+              <button
+                mat-icon-button
+                color="warn"
+                [disabled]="!canDelete()"
+                [matTooltip]="canDelete() ? 'Delete rule' : 'Your role cannot delete approval rules'"
+                (click)="remove(row)"
+              >
+                <mat-icon>delete_outline</mat-icon>
+              </button>
+            </div>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+      </table>
+
+      @if (!loading() && rows().length === 0) {
+        <div class="empty-state">
+          <mat-icon>rule_folder</mat-icon>
+          <p>No approval rules match the current column filters.</p>
+        </div>
+      }
+    </div>
+
+    <mat-paginator
+      class="matrix-paginator"
+      [length]="rows().length"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      hidePageSize
+      showFirstLastButtons
+      (page)="onPageChange($event)"
+    />
+  </mat-card>
+</div>

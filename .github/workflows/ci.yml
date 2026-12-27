@@ -1,0 +1,62 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request: { branches: [main] }
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        transport: [RabbitMq, RedisStreams]
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env: { ACCEPT_EULA: 'Y', MSSQL_SA_PASSWORD: 'CiOnly#Pass2026' }
+        ports: ['1433:1433']
+        options: >-
+          --health-cmd="/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'CiOnly#Pass2026' -Q 'SELECT 1' || exit 1"
+          --health-interval=10s --health-retries=15 --health-start-period=30s
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        ports: ['5672:5672']
+        options: --health-cmd="rabbitmq-diagnostics -q check_port_connectivity" --health-interval=10s --health-retries=15
+    env:
+      # Chỉ dùng cho container tạm trong một lần chạy CI.
+      MMS_TEST_SQL: Server=localhost;User Id=sa;Password=CiOnly#Pass2026;TrustServerCertificate=True;MultipleActiveResultSets=True
+      MMS_TEST_TRANSPORT: ${{ matrix.transport }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet build MMS.Microservices.slnx --configuration Release
+      - run: dotnet test tests/MMS.IntegrationTests --configuration Release --no-build
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend/mms-web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/mms-web/package-lock.json }
+      - run: npm ci
+      - run: npx ng build --configuration production
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p secrets && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-key.pem
+          chmod 644 secrets/jwt-key.pem
+          printf 'MSSQL_SA_PASSWORD=CiOnly#Pass2026\nRABBITMQ_PASSWORD=ci-only\nDEMO_PASSWORD=Ci@123456\n' > .env
+      - run: docker compose up -d --build --wait --wait-timeout 300
+      - run: |
+          curl --fail -s -X POST localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+            -d '{"userName":"admin","password":"Ci@123456"}' > /dev/null
+      - if: failure()
+        run: docker compose logs --tail 100

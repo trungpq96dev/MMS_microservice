@@ -1,0 +1,103 @@
+<div class="picking picking--desktop">
+  <header class="picking__header">
+    <div>
+      <h1 class="picking__title">{{ board()?.requestNumber ?? '…' }}</h1>
+      @if (board(); as b) {
+        <p class="picking__subtitle">
+          {{ b.departmentName }} · {{ b.warehouseName }} ({{ b.warehouseCode }})
+        </p>
+      }
+    </div>
+    <div class="picking__status">
+      <span class="picking__net" [class.picking__net--off]="!isOnline()">
+        <mat-icon>{{ isOnline() ? 'wifi' : 'wifi_off' }}</mat-icon>
+        {{ isOnline() ? 'Online' : 'Offline' }}
+      </span>
+      <!-- Live: máy chủ đẩy khi bảng đổi (SignalR). Polling: kênh đứt, hỏi lại mỗi 10 s. -->
+      <span
+        class="picking__net"
+        [class.picking__net--off]="!live()"
+        [matTooltip]="live() ? 'Updates pushed by the server the moment anyone changes this request' : 'Push channel unavailable; refreshing every 10 seconds'"
+      >
+        <mat-icon>{{ live() ? 'bolt' : 'sync' }}</mat-icon>
+        {{ live() ? 'Live' : 'Polling' }}
+      </span>
+      <button mat-stroked-button (click)="back()">
+        <mat-icon>arrow_back</mat-icon>
+        Back to list
+      </button>
+    </div>
+  </header>
+
+  @if (board(); as b) {
+    <!-- Progress: con số lớn nhất màn hình, đọc được từ xa. -->
+    <mat-card class="picking__card picking__progress">
+      <mat-card-content>
+        <div class="picking__progress-head">
+          <span class="picking__progress-number">{{ b.totalScanned }}</span>
+          <span class="picking__progress-total">/ {{ b.totalRequested }}</span>
+          <span class="picking__progress-percent">{{ b.progressPercent }}%</span>
+        </div>
+        <mat-progress-bar mode="determinate" [value]="b.progressPercent" />
+
+        @if (b.session; as s) {
+          <p class="picking__session" [class.picking__session--mine]="s.isActive && s.isMine">
+            @if (s.isActive) {
+              <mat-icon>{{ s.isMine ? 'how_to_reg' : 'lock' }}</mat-icon>
+              {{ s.isMine ? 'You hold this session' : s.claimedByFullName + ' is picking' }},
+              expires at {{ s.expiresAt | date: 'HH:mm' }}
+            } @else {
+              <mat-icon>history</mat-icon>
+              Previous session by {{ s.claimedByFullName }} ended ({{ s.releaseTypeLabel }})
+              @if (s.releaseReason) {
+                — {{ s.releaseReason }}
+              }
+            }
+          </p>
+        }
+      </mat-card-content>
+    </mat-card>
+  }
+
+  <!-- Phần nhập liệu dùng chung với danh sách Picking (PC). -->
+  <mat-card class="picking__card">
+    <mat-card-content>
+      <app-picking-inline-board
+        [requestId]="requestId()"
+        (boardChange)="board.set($event)"
+      />
+    </mat-card-content>
+  </mat-card>
+
+  @if (board(); as b) {
+    @if (b.transaction; as t) {
+      <mat-card class="picking__card picking__done">
+        <mat-card-content>
+          <h2 class="picking__done-title">
+            <mat-icon>task_alt</mat-icon>
+            Issued — Transaction {{ t.transactionNumber }}
+          </h2>
+          <table class="picking__table">
+            <thead>
+              <tr>
+                <th>Material</th>
+                <th>Lot</th>
+                <th class="picking__num">Quantity</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of t.lines; track line.id) {
+                <tr>
+                  <td>{{ line.materialCode }} — {{ line.materialName }}</td>
+                  <td>{{ line.lotNumber }}</td>
+                  <td class="picking__num">{{ line.quantity }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </mat-card-content>
+      </mat-card>
+    }
+
+  }
+</div>

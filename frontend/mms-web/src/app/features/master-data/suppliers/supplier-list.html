@@ -1,0 +1,179 @@
+<div class="page page--fit">
+  <div class="page__header">
+    <div>
+      <h1 class="page__title">Suppliers</h1>
+      <p class="page__subtitle">
+        Material supplier directory for creating purchase orders (POs) and tracking deliveries.
+      </p>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <app-master-excel-toolbar entity="suppliers" [canImport]="canEdit()" (imported)="load()" />
+      @if (canEdit()) {
+        <button mat-flat-button color="primary" (click)="create()">
+          <mat-icon>add</mat-icon>
+          Add Supplier
+        </button>
+      }
+    </div>
+  </div>
+
+  <app-filter-bar [loading]="loading()" (search)="applyFilters()" (reset)="resetFilters()" (refresh)="load()">
+    <select class="fb-select" title="Status" [ngModel]="activeFilter()" (ngModelChange)="activeFilter.set($event)">
+      <option [ngValue]="null">All statuses</option>
+      <option [ngValue]="true">Active</option>
+      <option [ngValue]="false">Inactive</option>
+    </select>
+  </app-filter-bar>
+
+  <mat-card class="table-card table-card--fit" appearance="outlined">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div class="table-scroll table-scroll--fit" appAutoRows [autoRowsCurrent]="pageSize" (autoRows)="onAutoRows($event)">
+      <table mat-table [dataSource]="rows()" matSort (matSortChange)="onSortChange($event)">
+        <ng-container matColumnDef="code">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="code">
+            <div class="col-head">
+              <span>Supplier Code</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Supplier code"
+                [ngModel]="fCode()"
+                (ngModelChange)="fCode.set($event)"
+                (click)="$event.stopPropagation()"
+                (keydown)="$event.stopPropagation()"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row"><span class="code">{{ row.code }}</span></td>
+        </ng-container>
+
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="name">
+            <div class="col-head">
+              <span>Supplier Name</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Supplier name"
+                [ngModel]="fName()"
+                (ngModelChange)="fName.set($event)"
+                (click)="$event.stopPropagation()"
+                (keydown)="$event.stopPropagation()"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">{{ row.name }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="contactName">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="contactName">
+            <div class="col-head">
+              <span>Contact Person</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Contact person"
+                [ngModel]="fContactName()"
+                (ngModelChange)="fContactName.set($event)"
+                (click)="$event.stopPropagation()"
+                (keydown)="$event.stopPropagation()"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row" class="muted">{{ row.contactName ?? '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="email">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Email</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Email"
+                [ngModel]="fEmail()"
+                (ngModelChange)="fEmail.set($event)"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row" class="muted">{{ row.email ?? '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="phone">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Phone</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Phone number"
+                [ngModel]="fPhone()"
+                (ngModelChange)="fPhone.set($event)"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row" class="muted">{{ row.phone ?? '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <td mat-cell *matCellDef="let row">
+            <span class="flag" [class.flag--on]="row.isActive" [class.flag--off]="!row.isActive">
+              {{ row.isActive ? 'Active' : 'Inactive' }}
+            </span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef aria-label="Actions"></th>
+          <td mat-cell *matCellDef="let row">
+            @if (canEdit()) {
+              <button mat-icon-button [matMenuTriggerFor]="rowMenu" aria-label="Actions">
+                <mat-icon>more_vert</mat-icon>
+              </button>
+              <mat-menu #rowMenu="matMenu">
+                <button mat-menu-item (click)="edit(row)">
+                  <mat-icon>edit</mat-icon>
+                  <span>Edit</span>
+                </button>
+                <button mat-menu-item (click)="toggleActive(row)">
+                  <mat-icon>{{ row.isActive ? 'block' : 'check_circle' }}</mat-icon>
+                  <span>{{ row.isActive ? 'Deactivate' : 'Activate' }}</span>
+                </button>
+              </mat-menu>
+            }
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+      </table>
+    </div>
+
+    @if (!loading() && rows().length === 0) {
+      <div class="empty-state">
+        <mat-icon>storefront</mat-icon>
+        <p>No suppliers match the current filters.</p>
+      </div>
+    }
+
+    <mat-paginator
+      [length]="totalCount()"
+      [pageIndex]="pageIndex"
+      [pageSize]="pageSize"
+      [pageSizeOptions]="[10, 20, 50, 100]"
+      (page)="onPageChange($event)"
+      showFirstLastButtons
+      hidePageSize
+    />
+  </mat-card>
+</div>

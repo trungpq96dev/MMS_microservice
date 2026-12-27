@@ -1,0 +1,269 @@
+<div class="dlg">
+  <header class="dlg-head">
+    <div class="dlg-head__left">
+      <div class="dlg-head__ico"><mat-icon>move_to_inbox</mat-icon></div>
+      <div>
+        <h2>Create New Inbound Request</h2>
+        <p>Select a Supplier → choose active &amp; unexpired parts. Warehouse and Location are auto-populated from Master Material.</p>
+      </div>
+    </div>
+    <button type="button" class="dlg-close" (click)="close()" aria-label="Close">
+      <mat-icon>close</mat-icon>
+    </button>
+  </header>
+
+  @if (saving() || loadingParts()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <div class="dlg-body">
+    <!-- GENERAL INFORMATION HEADER -->
+    <div class="hdr-grid" [class.hdr-grid--two]="!canPickPo() || filteredPos().length === 0">
+      <label class="field">
+        <span class="field__lbl">Supplier <em>*</em></span>
+        <select
+          class="field__ctrl"
+          [ngModel]="supplierId()"
+          (ngModelChange)="onSupplierChange($event)"
+        >
+          <option [ngValue]="null">— Select supplier —</option>
+          @for (s of suppliers(); track s.id) {
+            <option [ngValue]="s.id">{{ s.code }} — {{ s.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field__lbl">Expected Delivery Date <em>*</em></span>
+        <input
+          type="date"
+          class="field__ctrl"
+          required
+          [min]="minExpectedDate"
+          [ngModel]="expectedDate()"
+          (ngModelChange)="expectedDate.set($event)"
+        />
+      </label>
+
+      @if (canPickPo() && filteredPos().length > 0) {
+        <label class="field">
+          <span class="field__lbl">Link PO (optional)</span>
+          <select
+            class="field__ctrl"
+            [ngModel]="selectedPoId()"
+            (ngModelChange)="onPoChange($event)"
+          >
+            <option [ngValue]="null">— No PO linked —</option>
+            @for (po of filteredPos(); track po.id) {
+              <option [ngValue]="po.id">{{ po.poNumber }} ({{ po.totalAmount | number: '1.0-0' }} ₫)</option>
+            }
+          </select>
+        </label>
+      }
+    </div>
+
+    <!-- BANNER IF NO SUPPLIER OR NO VALID PARTS -->
+    @if (!supplierId()) {
+      <div class="hint-banner">
+        <mat-icon>info_outline</mat-icon>
+        <span>Select a <strong>Supplier</strong> above to view its active &amp; unexpired parts.</span>
+      </div>
+    } @else if (!loadingParts() && supplierParts().length === 0) {
+      <div class="hint-banner hint-banner--warn">
+        <mat-icon>warning_amber</mat-icon>
+        <span>This supplier currently has no active and unexpired parts in Master Material.</span>
+      </div>
+    }
+
+    <!-- PART SELECTION DETAIL TABLE -->
+    <div class="tbl-wrap">
+      <table class="line-tbl">
+        <thead>
+          <tr>
+            <th class="c-stt">#</th>
+            <th class="c-part">Material (Supplier Part)</th>
+            <th class="c-loc">Warehouse / Location (Master)</th>
+            <th class="c-qty">Qty</th>
+            <th class="c-pkg">Size</th>
+            <th class="c-price">Unit Price (₫)</th>
+            <th class="c-amt">Amount</th>
+            <th class="c-note">Note</th>
+            <th class="c-del"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of lines(); track $index; let i = $index) {
+            @let mat = materialById(line.materialId);
+            <tr>
+              <td class="c-stt">{{ i + 1 }}</td>
+              <td class="c-part">
+                @if (mat) {
+                  <div class="part-chip">
+                    <div class="part-chip__info">
+                      <div class="part-chip__name">{{ mat.materialName }}</div>
+                      <div class="part-chip__meta">
+                        <span>{{ mat.materialCode }}</span> · <span>{{ mat.uomCode }}</span>
+                        @if (mat.expiryDate) {
+                          · <span>Exp: {{ mat.expiryDate | date: 'dd/MM/yyyy' }}</span>
+                        }
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn-ico"
+                      matTooltip="Change material"
+                      (click)="clearRowMaterial(i)"
+                    >
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                  </div>
+                } @else {
+                  <div class="combo-wrap">
+                    <mat-icon class="combo-ico">search</mat-icon>
+                    <input
+                      type="text"
+                      class="combo-input"
+                      [disabled]="!supplierId() || supplierParts().length === 0"
+                      [placeholder]="supplierId() ? 'Type material code or name...' : 'Select supplier first...'"
+                      autocomplete="off"
+                      [ngModel]="line.searchText"
+                      (ngModelChange)="updateLine(i, { searchText: $event })"
+                      [matAutocomplete]="matAuto"
+                    />
+                    <mat-autocomplete
+                      #matAuto="matAutocomplete"
+                      class="mat-ac-panel"
+                      panelWidth="460px"
+                      [displayWith]="displayMaterial"
+                      (optionSelected)="selectRowMaterial(i, $event.option.value)"
+                    >
+                      @for (m of filteredPartsForRow(i); track m.id) {
+                        <mat-option [value]="m" [disabled]="isMaterialUsedElsewhere(i, m.id)">
+                          <div class="ac-opt">
+                            <div>
+                              <span class="ac-opt__name">{{ m.materialName }}</span>
+                              <span class="ac-opt__meta">
+                                {{ m.materialCode }} · {{ m.uomCode }} · {{ warehouseLocationLabel(m) }}
+                                @if (isMaterialUsedElsewhere(i, m.id)) { · Selected }
+                              </span>
+                            </div>
+                            <span class="ac-opt__price">{{ m.standardPrice | number: '1.0-0' }} ₫</span>
+                          </div>
+                        </mat-option>
+                      } @empty {
+                        <mat-option disabled>No matching parts found</mat-option>
+                      }
+                    </mat-autocomplete>
+                  </div>
+                }
+              </td>
+
+              <td class="c-loc">
+                @if (mat) {
+                  <span class="loc-pill" [matTooltip]="mat.defaultBinName || 'Auto-filled from Master Material'">
+                    <mat-icon>place</mat-icon>
+                    {{ warehouseLocationLabel(mat) }}
+                  </span>
+                } @else {
+                  <span class="muted">—</span>
+                }
+              </td>
+
+              <td class="c-qty">
+                <input
+                  type="number"
+                  class="num-input"
+                  min="0.0001"
+                  step="1"
+                  [ngModel]="line.requestedQuantity"
+                  (ngModelChange)="updateLine(i, { requestedQuantity: +$event })"
+                />
+              </td>
+
+              <td class="c-pkg">{{ materialSizeLabel(line) }}</td>
+
+              <td class="c-price">
+                <input
+                  type="number"
+                  class="num-input num-input--right"
+                  min="0"
+                  step="1000"
+                  [ngModel]="line.unitCost"
+                  (ngModelChange)="updateLine(i, { unitCost: +$event })"
+                />
+              </td>
+
+              <td class="c-amt">
+                {{ (line.requestedQuantity * line.unitCost) | number: '1.0-0' }} ₫
+              </td>
+
+              <td class="c-note">
+                <input
+                  type="text"
+                  class="txt-input"
+                  placeholder="Line note..."
+                  [ngModel]="line.note"
+                  (ngModelChange)="updateLine(i, { note: $event })"
+                />
+              </td>
+
+              <td class="c-del">
+                <button type="button" class="btn-del" (click)="removeLine(i)" matTooltip="Remove line">
+                  <mat-icon>delete_outline</mat-icon>
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="mid-row">
+      <button type="button" class="btn-add-row" [disabled]="!supplierId()" (click)="addLine()">
+        <mat-icon>add</mat-icon>
+        <span>Add Material Line</span>
+      </button>
+
+      <div class="sum-strip">
+        <span><strong>{{ totals().lineCount }}</strong> lines</span>
+        <span>·</span>
+        <span>Total Qty: <strong>{{ totals().totalQty | number: '1.0-2' }}</strong></span>
+        <span>·</span>
+        <span>Total Amount: <strong class="sum-amt">{{ totals().totalAmount | number: '1.0-0' }} ₫</strong></span>
+      </div>
+    </div>
+
+    <label class="field">
+      <span class="field__lbl">Request Notes (optional)</span>
+      <input
+        type="text"
+        class="field__ctrl"
+        placeholder="Enter additional notes if needed..."
+        maxlength="500"
+        [ngModel]="notes()"
+        (ngModelChange)="notes.set($event)"
+      />
+    </label>
+
+    @if (errorMessage(); as msg) {
+      <div class="err-box" role="alert">
+        <mat-icon>error_outline</mat-icon>
+        <span>{{ msg }}</span>
+      </div>
+    }
+  </div>
+
+  <footer class="dlg-foot">
+    <button type="button" class="btn-ghost" [disabled]="saving()" (click)="close()">Cancel</button>
+    <div class="dlg-foot__right">
+      <button type="button" class="btn-draft" [disabled]="saving()" (click)="save(false)">
+        <mat-icon>save</mat-icon>
+        <span>{{ submitMode() === 'draft' ? 'Saving…' : 'Save' }}</span>
+      </button>
+      <button type="button" class="btn-submit" [disabled]="saving()" (click)="save(true)">
+        <mat-icon>send</mat-icon>
+        <span>{{ submitMode() === 'submit' ? 'Submitting…' : 'Submit for Approval' }}</span>
+      </button>
+    </div>
+  </footer>
+</div>

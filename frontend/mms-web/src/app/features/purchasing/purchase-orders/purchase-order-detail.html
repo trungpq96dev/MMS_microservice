@@ -1,0 +1,372 @@
+<div class="page page--printable">
+  @if (order(); as po) {
+    <!-- PRINT VOUCHER: chỉ hiện khi in; chọn Print PO (phiếu tổng) hoặc Print Detail (tem từng kiện) -->
+    <section
+      class="print-voucher"
+      [class.print-voucher--voucher]="printMode() === 'voucher'"
+      [class.print-voucher--detail]="printMode() === 'detail'"
+    >
+      <div class="pv-voucher-body">
+      <header class="pv-head">
+        <div class="pv-head__left">
+          <div class="pv-company">Material Management System</div>
+          <h1 class="pv-title">Purchase Order</h1>
+          <div class="pv-number">{{ po.poNumber }}</div>
+          <div class="pv-status">Status: {{ po.statusLabel }}</div>
+        </div>
+        <div class="pv-head__qr">
+          <app-qr-code [payload]="po.poNumber" [size]="150" />
+          <div class="pv-qr-hint">PO QR · scan at PO Receiving</div>
+        </div>
+      </header>
+
+      <dl class="pv-info">
+        <div><dt>Supplier</dt><dd>{{ po.supplierName }}{{ po.supplierCode ? ' (' + po.supplierCode + ')' : '' }}</dd></div>
+        <div><dt>Supplier email</dt><dd>{{ po.supplierEmail || '—' }}</dd></div>
+        <div><dt>Deliver to</dt><dd>{{ po.warehouseCode }} — {{ po.warehouseName }}{{ po.binCode ? ' · bin ' + po.binCode : '' }}</dd></div>
+        <div><dt>Order date</dt><dd>{{ po.orderDate | date: 'dd/MM/yyyy' }}</dd></div>
+        <div><dt>Expected delivery</dt><dd>{{ po.expectedDate ? (po.expectedDate | date: 'dd/MM/yyyy') : '—' }}</dd></div>
+        <div><dt>Sent to supplier</dt><dd>{{ po.sentAt ? (po.sentAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
+        <div><dt>Created by</dt><dd>{{ po.createdByFullName }}</dd></div>
+        <div><dt>Received</dt><dd>{{ po.receivedPercent }}%</dd></div>
+        <div><dt>Completed</dt><dd>{{ po.completedAt ? (po.completedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
+        @if (po.notes) {
+          <div class="pv-info__wide"><dt>Notes</dt><dd>{{ po.notes }}</dd></div>
+        }
+        @if (po.cancelReason) {
+          <div class="pv-info__wide"><dt>Cancellation reason</dt><dd>{{ po.cancelReason }}</dd></div>
+        }
+      </dl>
+
+      <table class="pv-table">
+        <thead>
+          <tr>
+            <th class="pv-c">#</th>
+            <th>Material code</th>
+            <th>Material name</th>
+            <th class="pv-c">UoM</th>
+            <th class="pv-r">Ordered</th>
+            <th class="pv-r">Received</th>
+            <th class="pv-r">Remaining</th>
+            <th class="pv-r">Unit price</th>
+            <th class="pv-r">Amount</th>
+            <th class="pv-c">Packages</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of po.lines; track line.id) {
+            <tr>
+              <td class="pv-c">{{ line.lineNumber }}</td>
+              <td class="pv-mono">{{ line.materialCode }}</td>
+              <td>{{ line.materialName }}</td>
+              <td class="pv-c">{{ line.uomCode }}</td>
+              <td class="pv-r">{{ line.orderedQuantity | number: '1.0-2' }}</td>
+              <td class="pv-r">{{ line.receivedQuantity | number: '1.0-2' }}</td>
+              <td class="pv-r">{{ line.remainingQuantity | number: '1.0-2' }}</td>
+              <td class="pv-r">{{ line.unitPrice | number: '1.0-0' }}</td>
+              <td class="pv-r">{{ line.lineAmount | number: '1.0-0' }}</td>
+              <td class="pv-c">
+                @if (line.packingRequired) {
+                  {{ line.packageCount }} × {{ line.masterMaterialSize | number: '1.0-2' }}
+                } @else {
+                  Loose
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="8" class="pv-r">Total (VND)</td>
+            <td class="pv-r pv-strong">{{ po.totalAmount | number: '1.0-0' }}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <div class="pv-signatures">
+        <div><div class="pv-sign__role">Prepared by</div><div class="pv-sign__name">{{ po.createdByFullName }}</div></div>
+        <div><div class="pv-sign__role">Approved by</div><div class="pv-sign__name"></div></div>
+        <div><div class="pv-sign__role">Supplier</div><div class="pv-sign__name">{{ po.supplierName }}</div></div>
+        <div><div class="pv-sign__role">Warehouse (received by)</div><div class="pv-sign__name"></div></div>
+      </div>
+
+      <footer class="pv-foot">Printed {{ printedAt | date: 'dd/MM/yyyy HH:mm' }} · QR codes carry identifiers only; quantities are verified by the server when scanned.</footer>
+      </div>
+
+      @if (labelViews().length > 0) {
+        <section class="pv-labels">
+          <div class="pv-head">
+            <div class="pv-head__left">
+              <div class="pv-company">Material Management System</div>
+              <h1 class="pv-title">Package QR Labels — Purchase Order</h1>
+              <div class="pv-number">{{ po.poNumber }} · {{ labelViews().length }} cartons</div>
+              <div class="pv-status">
+                Supplier: {{ po.supplierName }}{{ po.supplierCode ? ' (' + po.supplierCode + ')' : '' }}
+                · Deliver to: {{ po.warehouseCode }} — {{ po.warehouseName }}{{ po.binCode ? ' · Bin ' + po.binCode : '' }}
+                @if (po.expectedDate) {
+                  · Expected: {{ po.expectedDate | date: 'dd/MM/yyyy' }}
+                }
+              </div>
+            </div>
+            <div class="pv-head__qr">
+              <app-qr-code [payload]="po.poNumber" [size]="96" [showCaption]="false" />
+              <div class="pv-qr-hint">Document QR</div>
+            </div>
+          </div>
+          <div class="pv-labels__grid">
+            @for (item of labelViews(); track item.id) {
+              <div class="pv-label-card">
+                <div class="pv-label-card__head">
+                  <span class="pv-label-card__pkg">{{ item.packageNumber }}</span>
+                  <span class="pv-label-card__carton">Carton {{ item.cartonIndex }}/{{ item.cartonTotal }}</span>
+                </div>
+                <div class="pv-label-card__body">
+                  <div class="pv-label-card__qr">
+                    <app-qr-code [payload]="item.packageNumber" [size]="96" [showCaption]="false" />
+                  </div>
+                  <div class="pv-label-card__info">
+                    <div class="pv-label-card__part">{{ item.materialCode }}</div>
+                    <div class="pv-label-card__name">{{ item.materialName }}</div>
+                    <div class="pv-label-card__qty">
+                      Qty: {{ item.quantity | number: '1.0-2' }}@if (item.packSize > 0 && item.packSize !== item.quantity) { / {{ item.packSize | number: '1.0-2' }}} {{ item.uomCode }}
+                    </div>
+                    <div class="pv-label-card__meta">PO: {{ po.poNumber }}</div>
+                    <div class="pv-label-card__meta">Supplier: {{ po.supplierName }}</div>
+                    <div class="pv-label-card__meta">
+                      Dest: {{ item.warehouseCode }}{{ item.binCode ? ' · Bin ' + item.binCode : '' }}
+                    </div>
+                    @if (po.expectedDate) {
+                      <div class="pv-label-card__meta">Expected: {{ po.expectedDate | date: 'dd/MM/yyyy' }}</div>
+                    }
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+          <footer class="pv-foot">Printed {{ printedAt | date: 'dd/MM/yyyy HH:mm' }} · Attach one label per carton and scan QR upon delivery.</footer>
+        </section>
+      }
+    </section>
+
+    <div class="page__header">
+      <div>
+        <h1 class="page__title">
+          {{ po.poNumber }}
+          <span class="chip" [class]="'chip--' + statusTone()">{{ po.statusLabel }}</span>
+        </h1>
+        <p class="page__subtitle">
+          {{ po.supplierName }} · receiving at warehouse {{ po.warehouseCode }}
+          @if (po.binCode) {
+            · bin {{ po.binCode }}
+          }
+        </p>
+      </div>
+
+      <button mat-stroked-button routerLink="/purchase-orders">
+        <mat-icon>arrow_back</mat-icon>
+        Back to List
+      </button>
+    </div>
+
+    @if (loading() || working()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div class="po__actions">
+      @if (canWrite() && po.status === 'Draft') {
+        <button mat-stroked-button [disabled]="working()" (click)="editDraft()">
+          <mat-icon>edit</mat-icon>
+          Edit Draft
+        </button>
+        <button mat-flat-button color="primary" [disabled]="working()" (click)="submit()">
+          <mat-icon>send</mat-icon>
+          Submit Order
+        </button>
+      }
+      @if (canWrite() && po.status === 'Submitted') {
+        <button mat-flat-button color="primary" [disabled]="working()" (click)="send()">
+          <mat-icon>local_shipping</mat-icon>
+          Send to Supplier &amp; Generate QR
+        </button>
+      }
+      @if (emailMigrated && canWrite() && (po.status === 'Sent' || po.status === 'PartiallyReceived' || po.status === 'Completed')) {
+        <button mat-stroked-button [disabled]="working()" (click)="resendEmail()">
+          <mat-icon>outgoing_mail</mat-icon>
+          Resend Supplier Email
+        </button>
+      }
+      @if (canReceive()) {
+        <button mat-flat-button color="primary" (click)="openReceiving()">
+          <mat-icon>qr_code_scanner</mat-icon>
+          Receive Goods
+        </button>
+      }
+      @if (canWrite() && (po.status === 'Draft' || po.status === 'Submitted' || po.status === 'Sent')) {
+        <button mat-stroked-button [disabled]="working()" (click)="cancel()">
+          <mat-icon>cancel</mat-icon>
+          Cancel Order
+        </button>
+      }
+      <button mat-stroked-button (click)="print()">
+        <mat-icon>print</mat-icon>
+        Print PO
+      </button>
+      <button
+        mat-stroked-button
+        [disabled]="labelViews().length === 0"
+        [matTooltip]="labelViews().length === 0 ? 'Send to supplier first to generate carton QR labels' : 'Print detailed QR label for each carton'"
+        (click)="printDetail()"
+      >
+        <mat-icon>qr_code_2</mat-icon>
+        Print Detail{{ labelViews().length > 0 ? ' (' + labelViews().length + ')' : '' }}
+      </button>
+    </div>
+
+    <mat-card appearance="outlined">
+      <mat-card-content>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap">
+          <dl class="po__grid" style="flex:1 1 520px">
+            <div>
+              <dt>Supplier</dt>
+              <dd>{{ po.supplierName }}{{ po.supplierCode ? ' (' + po.supplierCode + ')' : '' }}</dd>
+            </div>
+            <div>
+              <dt>Supplier Email</dt>
+              <dd>{{ po.supplierEmail ?? 'Not configured' }}</dd>
+            </div>
+            <div>
+              <dt>Order Date</dt>
+              <dd>{{ po.orderDate | date: 'dd/MM/yyyy' }}</dd>
+            </div>
+            <div>
+              <dt>Expected Delivery</dt>
+              <dd>{{ po.expectedDate ? (po.expectedDate | date: 'dd/MM/yyyy') : '—' }}</dd>
+            </div>
+            <div>
+              <dt>Created By</dt>
+              <dd>{{ po.createdByFullName }}</dd>
+            </div>
+            <div>
+              <dt>Total Amount</dt>
+              <dd>{{ po.totalAmount | number }} ₫</dd>
+            </div>
+            <div>
+              <dt>Received</dt>
+              <dd>{{ po.receivedPercent }}%</dd>
+            </div>
+          </dl>
+
+          <div style="text-align:center;padding:8px 14px;border:1px solid var(--mms-border);border-radius:12px;background:#fff">
+            <app-qr-code [payload]="po.poNumber" [size]="116" [showCaption]="false" />
+            <div style="font-family:monospace;font-weight:700;font-size:12px;margin-top:4px">{{ po.poNumber }}</div>
+            <div class="muted small">PO QR Code (Delivery Slip)</div>
+          </div>
+        </div>
+
+        @if (po.notes) {
+          <p class="muted small">Notes: {{ po.notes }}</p>
+        }
+        @if (po.cancelRejectedBecause) {
+          <p role="status">
+            <strong>Cancellation declined by warehouse:</strong> {{ po.cancelRejectedBecause }}
+          </p>
+        }
+        @if (po.cancelReason) {
+          <p class="error-text">Cancellation reason: {{ po.cancelReason }}</p>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <mat-tab-group>
+      <mat-tab label="Order Lines">
+        <table mat-table [dataSource]="po.lines" class="full">
+          <ng-container matColumnDef="lineNumber">
+            <th mat-header-cell *matHeaderCellDef>#</th>
+            <td mat-cell *matCellDef="let line">{{ line.lineNumber }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="material">
+            <th mat-header-cell *matHeaderCellDef>Material</th>
+            <td mat-cell *matCellDef="let line">
+              <div class="code">{{ line.materialCode }}</div>
+              <div class="muted small">{{ line.materialName }}</div>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="orderedQuantity">
+            <th mat-header-cell *matHeaderCellDef class="num">Ordered</th>
+            <td mat-cell *matCellDef="let line" class="num">
+              {{ line.orderedQuantity | number }} {{ line.uomCode }}
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="receivedQuantity">
+            <th mat-header-cell *matHeaderCellDef class="num">Received</th>
+            <td mat-cell *matCellDef="let line" class="num">
+              {{ line.receivedQuantity | number }}
+              <div class="muted small">remaining {{ line.remainingQuantity | number }}</div>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="packages">
+            <th mat-header-cell *matHeaderCellDef class="num">Packages</th>
+            <td mat-cell *matCellDef="let line" class="num">
+              @if (line.packingRequired) {
+                {{ line.packageCount }}
+                <div class="muted small">{{ line.masterMaterialSize | number }} per pkg</div>
+              } @else {
+                <span class="muted">unpacked</span>
+              }
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="unitPrice">
+            <th mat-header-cell *matHeaderCellDef class="num">Unit Price</th>
+            <td mat-cell *matCellDef="let line" class="num">{{ line.unitPrice | number }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="lineAmount">
+            <th mat-header-cell *matHeaderCellDef class="num">Amount</th>
+            <td mat-cell *matCellDef="let line" class="num">{{ line.lineAmount | number }}</td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="lineColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: lineColumns"></tr>
+        </table>
+      </mat-tab>
+
+      <mat-tab [label]="'Package QR Codes (' + packages().length + ')'">
+        @if (packages().length === 0) {
+          <p class="empty">
+            Package QR codes are generated when the order is sent to the supplier. Materials that do not require packing
+            have no QR codes — warehouse staff enter received quantities manually.
+          </p>
+        } @else {
+          <p class="po__hint">
+            Print this page and attach each label to its corresponding carton. Upon delivery, warehouse staff scan these exact QR codes.
+          </p>
+          <div class="po__actions">
+            <button mat-stroked-button (click)="print()">
+              <mat-icon>print</mat-icon>
+              Print Package Labels
+            </button>
+          </div>
+
+          <div class="po__packages">
+            @for (item of packages(); track item.id) {
+              <div class="po__package">
+                <app-qr-code [payload]="item.packageNumber" [size]="140" [showCaption]="false" />
+                <div class="po__package-number">{{ item.packageNumber }}</div>
+                <div class="po__package-meta">
+                  {{ item.materialCode }} · {{ item.quantity | number }}
+                </div>
+                <div class="po__package-meta">{{ item.statusLabel }}</div>
+              </div>
+            }
+          </div>
+        }
+      </mat-tab>
+    </mat-tab-group>
+  }
+</div>

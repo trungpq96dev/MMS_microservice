@@ -1,0 +1,490 @@
+<div class="ir-page">
+  <!-- HEADER -->
+  <header class="ir-head">
+    <div>
+      <h1 class="ir-head__title">Material Issue Requests</h1>
+      <p class="ir-head__sub">List of material issue requests in the system</p>
+    </div>
+
+    @if (canCreate()) {
+      <button type="button" class="btn-create" (click)="openCreateDialog()">
+        <mat-icon>add</mat-icon>
+        <span>Create Request</span>
+      </button>
+    }
+  </header>
+
+  <!-- FILTER BAR -->
+  <app-filter-bar [loading]="loading()" (search)="applyFilters()" (reset)="resetFilters()" (refresh)="load()">
+    <input
+      type="text"
+      class="fb-input"
+      placeholder="Search Request # (e.g. IR-202612)"
+      [ngModel]="fRequestNumber()"
+      (ngModelChange)="fRequestNumber.set($event)"
+      (keydown.enter)="applyFilters()"
+    />
+
+    <input
+      type="text"
+      class="fb-input"
+      placeholder="Search Part code / name"
+      [ngModel]="fMaterial()"
+      (ngModelChange)="fMaterial.set($event)"
+      (keydown.enter)="applyFilters()"
+    />
+
+    <select class="fb-select" title="Status" [ngModel]="approvalStatus()" (ngModelChange)="approvalStatus.set($event)">
+      <option [ngValue]="null">All statuses</option>
+      @for (s of statusOptions(); track s) {
+        <option [ngValue]="s">{{ statusOptionLabel(s) }}</option>
+      }
+    </select>
+
+    @if (canFilterDepartment()) {
+      <select class="fb-select" title="Department" [ngModel]="departmentId()" (ngModelChange)="departmentId.set($event)">
+        <option [ngValue]="null">All departments</option>
+        @for (d of departments(); track d.id) {
+          <option [ngValue]="d.id">{{ d.name }}</option>
+        }
+      </select>
+    }
+
+    @if (approvalLevels().length > 0) {
+      <select
+        class="fb-select"
+        title="Approval queue"
+        [ngModel]="pendingLevel()"
+        (ngModelChange)="pendingLevel.set($event)"
+      >
+        <option [ngValue]="null">All requests</option>
+        @for (lv of approvalLevels(); track lv) {
+          <option [ngValue]="lv">Pending my {{ lv }} approval</option>
+        }
+      </select>
+    }
+
+    <div class="fb-dates">
+      <mat-icon>calendar_today</mat-icon>
+      <input type="date" title="From date" [ngModel]="fromDate()" (ngModelChange)="fromDate.set($event)" />
+      <span>–</span>
+      <input type="date" title="To date" [ngModel]="toDate()" (ngModelChange)="toDate.set($event)" />
+    </div>
+
+    @if (showOnlyMineToggle()) {
+      <button type="button" class="fb-toggle" [class.fb-toggle--on]="onlyMine()" (click)="onlyMine.set(!onlyMine())">
+        <mat-icon>{{ onlyMine() ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+        <span>My requests</span>
+      </button>
+    }
+  </app-filter-bar>
+
+  <!-- MAIN TABLE CARD -->
+  <section class="ir-card">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div
+      class="table-scroll"
+      appAutoRows
+      [minRows]="1"
+      [autoRowsCurrent]="rows().length"
+      (autoRows)="onAutoRows($event)"
+      (keydown.enter)="applyFilters()"
+    >
+      <table class="ir-table">
+        <thead>
+          <tr>
+            <th class="c-stt">#</th>
+            <th>Request No.</th>
+            <th>Status</th>
+            <th>Requester</th>
+            <th>Department</th>
+            <th>Materials</th>
+            <th>Assigned Leader</th>
+            <th>Request Date</th>
+            <th>Approved Date</th>
+            <th>GPS Approval</th>
+            <th>GPS Approved At</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.id; let i = $index) {
+            <tr
+              class="ir-row"
+              [class.ir-row--active]="selectedDetail()?.id === row.id || highlightedId() === row.id"
+              (click)="selectRow(row)"
+            >
+              <td class="c-stt">{{ rowIndex(i) }}</td>
+              <td class="c-code">{{ row.requestNumber }}</td>
+              <td>
+                <span class="st-pill" [class]="badgeClass(row.approvalStatus, row.fulfillmentStatus)">
+                  <span class="st-dot"></span>
+                  {{ badgeLabel(row.approvalStatus, row.fulfillmentStatus) }}
+                </span>
+              </td>
+              <td>{{ row.requesterFullName || '—' }}</td>
+              <td>{{ row.departmentName || row.departmentCode }}</td>
+              <td>{{ row.lineCount }} {{ row.lineCount === 1 ? 'item' : 'items' }}</td>
+              <td class="c-leader" [matTooltip]="row.leaderFullName || ''">
+                {{ leaderText(row) }}
+              </td>
+              <td>{{ row.requestDate | date: 'dd/MM/yyyy' }}</td>
+              <td>{{ row.leaderApprovedAt ? (row.leaderApprovedAt | date: 'dd/MM/yyyy') : '-' }}</td>
+              <td>
+                @if (row.approvalStatus === 'GPSApproved') {
+                  <span class="gps-ok"><mat-icon>check_circle</mat-icon> Approved</span>
+                } @else if (row.approvalStatus === 'GPSRejected') {
+                  <span class="gps-bad"><mat-icon>cancel</mat-icon> Rejected</span>
+                } @else {
+                  <span class="muted">-</span>
+                }
+              </td>
+              <td>{{ row.gpsApprovedAt ? (row.gpsApprovedAt | date: 'dd/MM/yyyy HH:mm') : '-' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (!loading() && rows().length === 0) {
+      <div class="empty-box">
+        <mat-icon>assignment</mat-icon>
+        <p>No material issue requests match the current filters.</p>
+      </div>
+    }
+
+    <!-- PAGINATION FOOTER -->
+    <div class="ir-pager">
+      <div class="ir-pager__info">{{ rangeLabel() }}</div>
+      <div class="ir-pager__right">
+
+        <div class="ir-pager__pages">
+          <button type="button" class="pg-btn" [disabled]="page() <= 1" (click)="goPage(page() - 1)">
+            <mat-icon>chevron_left</mat-icon>
+          </button>
+          @for (p of pageNumbers(); track p) {
+            <button
+              type="button"
+              class="pg-btn"
+              [class.pg-btn--cur]="p === page()"
+              (click)="goPage(p)"
+            >
+              {{ p }}
+            </button>
+          }
+          <button
+            type="button"
+            class="pg-btn"
+            [disabled]="page() >= totalPages()"
+            (click)="goPage(page() + 1)"
+          >
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRINT VOUCHER: chỉ hiện khi in (window.print), có Request QR để kho quét -->
+  @if (selectedDetail(); as detail) {
+    <section class="print-voucher">
+      <header class="pv-head">
+        <div class="pv-head__left">
+          <div class="pv-company">Material Management System</div>
+          <h1 class="pv-title">Material Issue Request</h1>
+          <div class="pv-number">{{ detail.requestNumber }}</div>
+          <div class="pv-status">Status: {{ badgeLabel(detail.approvalStatus, detail.fulfillmentStatus) }}</div>
+        </div>
+        <div class="pv-head__qr">
+          <app-qr-code [payload]="detail.requestNumber" [size]="150" />
+          <div class="pv-qr-hint">Scan at Picking to start issuing</div>
+        </div>
+      </header>
+
+      <dl class="pv-info">
+        <div><dt>Requester</dt><dd>{{ detail.requesterFullName || detail.requesterUserName || '—' }}</dd></div>
+        <div><dt>Department</dt><dd>{{ detail.departmentName || detail.departmentCode || '—' }}</dd></div>
+        <div><dt>Warehouse</dt><dd>{{ detail.warehouseCode || '—' }}{{ detail.warehouseName ? ' — ' + detail.warehouseName : '' }}</dd></div>
+        <div><dt>Request date</dt><dd>{{ detail.requestDate | date: 'dd/MM/yyyy' }}</dd></div>
+        <div><dt>Required date</dt><dd>{{ detail.requiredDate ? (detail.requiredDate | date: 'dd/MM/yyyy') : '—' }}</dd></div>
+        <div><dt>Budget period</dt><dd>{{ detail.budgetPeriodCode || '—' }}</dd></div>
+        <div><dt>Assigned leader</dt><dd>{{ leaderText(detail) }}</dd></div>
+        <div><dt>Leader approved</dt><dd>{{ detail.leaderApprovedAt ? (detail.leaderApprovedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
+        <div><dt>GPS approved</dt><dd>{{ detail.gpsApprovedAt ? (detail.gpsApprovedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
+        <div class="pv-info__wide"><dt>Purpose</dt><dd>{{ detail.purpose }}{{ detail.notes ? ' · ' + detail.notes : '' }}</dd></div>
+      </dl>
+
+      <table class="pv-table">
+        <thead>
+          <tr>
+            <th class="pv-c">#</th>
+            <th>Material code</th>
+            <th>Material name</th>
+            <th class="pv-c">UoM</th>
+            <th class="pv-r">Quantity</th>
+            <th class="pv-r">Issued</th>
+            <th class="pv-r">Unit price</th>
+            <th class="pv-r">Amount</th>
+            <th class="pv-c">WBS</th>
+            <th class="pv-c">Cost Center</th>
+            <th class="pv-c">Packing</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of detail.lines; track line.id; let idx = $index) {
+            <tr>
+              <td class="pv-c">{{ idx + 1 }}</td>
+              <td class="pv-mono">{{ line.materialCode }}</td>
+              <td>{{ line.materialName }}</td>
+              <td class="pv-c">{{ line.uomCode }}</td>
+              <td class="pv-r">{{ line.requestedQuantity | number: '1.0-2' }}</td>
+              <td class="pv-r">{{ line.issuedQuantity | number: '1.0-2' }}</td>
+              <td class="pv-r">{{ line.unitPrice | number: '1.0-0' }}</td>
+              <td class="pv-r">{{ line.totalAmount | number: '1.0-0' }}</td>
+              <td class="pv-c">{{ line.budgetRequired ? (detail.wbsCode || '—') : 'Exempt' }}</td>
+              <td class="pv-c">{{ detail.costCenterCode || '—' }}</td>
+              <td class="pv-c">{{ line.packingRequired ? ('Pack of ' + (line.masterMaterialSize | number: '1.0-2')) : 'Loose' }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="7" class="pv-r">Total (VND)</td>
+            <td class="pv-r pv-strong">{{ detail.totalAmount | number: '1.0-0' }}</td>
+            <td colspan="3"></td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <div class="pv-history">
+        <div class="pv-section-title">Processing history</div>
+        @for (step of detailTimeline(); track $index) {
+          <div class="pv-history__row">
+            <span class="pv-history__title">{{ step.title }}</span>
+            <span class="pv-history__meta">{{ step.at | date: 'dd/MM/yyyy HH:mm' }} · {{ step.by }}</span>
+            @if (step.comment) {
+              <span class="pv-history__note">{{ step.comment }}</span>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="pv-signatures">
+        <div><div class="pv-sign__role">Requester</div><div class="pv-sign__name">{{ detail.requesterFullName || '' }}</div></div>
+        <div><div class="pv-sign__role">Department Leader</div><div class="pv-sign__name">{{ detail.leaderFullName || '' }}</div></div>
+        <div><div class="pv-sign__role">GPS Approver</div><div class="pv-sign__name"></div></div>
+        <div><div class="pv-sign__role">Warehouse (issued by)</div><div class="pv-sign__name"></div></div>
+      </div>
+
+      <footer class="pv-foot">Printed {{ printedAt | date: 'dd/MM/yyyy HH:mm' }} · QR contains the request number only; quantities are verified by the server at picking time.</footer>
+    </section>
+  }
+
+  <!-- THANH DUYỆT: quyết định ngay trên danh sách, thay cho màn Approvals cũ.
+       Nút hiện theo trạng thái phiếu + quyền của người đang đăng nhập; Backend vẫn
+       kiểm lại (chỉ Leader/GPS được phân công theo Approval Matrix mới duyệt được). -->
+  @if (selectedDetail(); as detail) {
+    <section class="ir-actbar ir-actbar--end">
+      <div class="ir-actbar__btns">
+        @if (canSubmitDetail(detail)) {
+          <span class="ir-actbar__hint">Submitting notifies the assigned Leader by email.</span>
+          @if (canDeleteDraft(detail)) {
+            <button type="button" class="d-btn d-btn--red" [disabled]="working()" (click)="deleteDraft(detail)">
+              <mat-icon>delete_outline</mat-icon>
+              <span>Delete</span>
+            </button>
+          }
+          <button type="button" class="d-btn d-btn--blue" [disabled]="working()" (click)="submitDraft(detail)">
+            <mat-icon>send</mat-icon>
+            <span>Submit for Approval</span>
+          </button>
+        } @else if (canDeleteDraft(detail)) {
+          <button type="button" class="d-btn d-btn--red" [disabled]="working()" (click)="deleteDraft(detail)">
+            <mat-icon>delete_outline</mat-icon>
+            <span>Delete</span>
+          </button>
+        } @else if (canLeaderDecide(detail)) {
+          <button type="button" class="d-btn d-btn--green" [disabled]="working()" (click)="leaderApprove(detail)">
+            <mat-icon>check</mat-icon>
+            <span>Leader Approve</span>
+          </button>
+          <button type="button" class="d-btn d-btn--red" [disabled]="working()" (click)="leaderReject(detail)">
+            <mat-icon>close</mat-icon>
+            <span>Leader Reject</span>
+          </button>
+        } @else if (canGpsDecide(detail)) {
+          <button type="button" class="d-btn d-btn--green" [disabled]="working()" (click)="gpsApprove(detail)">
+            <mat-icon>check</mat-icon>
+            <span>GPS Approve</span>
+          </button>
+          <button type="button" class="d-btn d-btn--red" [disabled]="working()" (click)="gpsReject(detail)">
+            <mat-icon>close</mat-icon>
+            <span>GPS Reject</span>
+          </button>
+        } @else {
+          <span class="ir-actbar__state">
+            <mat-icon>{{ actionStateIcon(detail) }}</mat-icon>
+            {{ actionStateText(detail) }}
+          </span>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- INLINE DETAIL PANEL -->
+  @if (selectedDetail(); as detail) {
+    <section class="detail-panel">
+      @if (loadingDetail()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+
+      <div class="detail-head">
+        <div class="detail-head__left">
+          <mat-icon class="detail-head__ico">description</mat-icon>
+          <h2>Request Details: {{ detail.requestNumber }}</h2>
+        </div>
+      </div>
+
+      <div class="detail-grid">
+        <!-- Col 2: Material List -->
+        <div class="detail-col detail-col--items">
+          <div class="sub-table-wrap">
+            <table class="sub-table">
+              <thead>
+                <tr>
+                  <th class="c-stt">#</th>
+                  <th>Material</th>
+                  <th>UoM</th>
+                  <th>WBS</th>
+                  <th>Cost Center</th>
+                  <th class="c-num">Quantity</th>
+                  <th class="c-num">Stock</th>
+                  <th class="c-num">Actual</th>
+                  <th class="c-num">Unit Price</th>
+                  <th class="c-num">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of detail.lines; track line.id; let idx = $index) {
+                  <tr>
+                    <td class="c-stt">{{ idx + 1 }}</td>
+                    <td>
+                      <div class="sub-mat-name">{{ line.materialName }}</div>
+                      <div class="sub-mat-code">Code: {{ line.materialCode }}</div>
+                    </td>
+                    <td>{{ line.uomCode }}</td>
+                    <td>
+                      @if (line.budgetRequired) {
+                        <span class="b-pool-tag" [matTooltip]="detail.wbsName || ''">
+                          {{ detail.wbsCode || '—' }}
+                        </span>
+                      } @else {
+                        <span class="b-pill b-pill--exempt">Exempt</span>
+                      }
+                    </td>
+                    <td>
+                      <span class="code" [matTooltip]="detail.costCenterName || ''">
+                        {{ detail.costCenterCode || '—' }}
+                      </span>
+                    </td>
+                    <td class="c-num">{{ line.requestedQuantity | number: '1.0-2' }}</td>
+                    <td class="c-num">
+                      <span
+                        class="stock-pill"
+                        [class.stock-pill--low]="stockTone(line.materialId, line.requestedQuantity) === 'low'"
+                        [class.stock-pill--empty]="stockTone(line.materialId, line.requestedQuantity) === 'empty'"
+                        [matTooltip]="
+                          stockOf(line.materialId) < line.requestedQuantity
+                            ? 'Requested quantity exceeds currently available stock'
+                            : 'Available stock in this request\'s warehouse'
+                        "
+                      >
+                        {{ stockOf(line.materialId) | number: '1.0-2' }}
+                      </span>
+                    </td>
+                    <td class="c-num">
+                      @if (line.issuedQuantity > 0) {
+                        <span class="strong">{{ line.issuedQuantity | number: '1.0-2' }}</span>
+                      } @else {
+                        <span class="muted">-</span>
+                      }
+                    </td>
+                    <td class="c-num">{{ line.unitPrice | number: '1.0-0' }} ₫</td>
+                    <td class="c-num strong">{{ line.totalAmount | number: '1.0-0' }} ₫</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="sub-total">
+            <span>Budgeted: <strong>{{ detail.budgetAmount | number: '1.0-0' }} ₫</strong></span>
+            <span class="sub-total__sep">·</span>
+            <span>Total:</span>
+            <strong>{{ detail.totalAmount | number: '1.0-0' }} ₫</strong>
+          </div>
+        </div>
+
+        <!-- Col 3: Processing History -->
+        <div class="detail-col">
+          <h3 class="detail-col__title">
+            <mat-icon>history</mat-icon>
+            Processing History
+          </h3>
+
+          <div class="timeline">
+            @for (step of detailTimeline(); track $index) {
+              <div class="tl-item">
+                <div class="tl-dot" [class]="'tl-dot--' + step.tone">
+                  @if (step.tone !== 'ring') {
+                    <mat-icon>{{ step.tone === 'red' ? 'close' : 'check' }}</mat-icon>
+                  }
+                </div>
+                <div class="tl-body">
+                  <div class="tl-title" [class]="'tl-title--' + step.tone">{{ step.title }}</div>
+                  <div class="tl-meta">{{ step.at | date: 'dd/MM/yyyy HH:mm' }} · by {{ step.by }}</div>
+                  @if (step.comment) {
+                    <div class="tl-note">{{ step.comment }}</div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- Detail Footer -->
+      <div class="detail-foot">
+        <div class="detail-note">
+          <div class="detail-note__lbl">
+            <mat-icon>edit</mat-icon>
+            <span>Notes</span>
+          </div>
+          <div class="detail-note__txt">
+            {{ detail.purpose }}
+            @if (detail.notes) {
+              · {{ detail.notes }}
+            }
+          </div>
+        </div>
+
+        <div class="detail-actions">
+          <button type="button" class="d-btn" (click)="openFullDetail(detail.id)">
+            <mat-icon>open_in_new</mat-icon>
+            <span>Details</span>
+          </button>
+          <button type="button" class="d-btn" (click)="printVoucher()">
+            <mat-icon>print</mat-icon>
+            <span>Print</span>
+          </button>
+          <button type="button" class="d-btn d-btn--excel" (click)="exportDetailCsv(detail)">
+            <mat-icon>table_view</mat-icon>
+            <span>Export Excel</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  }
+</div>

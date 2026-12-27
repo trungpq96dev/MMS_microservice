@@ -1,0 +1,563 @@
+/* Giao diện tablet (spec 15.2): mục tiêu bấm lớn, chữ lớn, một cột.
+   Người dùng đứng, cầm tablet một tay, đeo găng — nút 36px là nút bấm trượt. */
+
+.picking {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.picking__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.picking__title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.picking__subtitle {
+  margin: 4px 0 0;
+  color: rgba(0, 0, 0, 0.6);
+  font-size: 15px;
+}
+.picking__status {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.picking__net {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #e8f5e9;
+  color: #1b5e20;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.picking__net--off {
+  background: #fdecea;
+  color: #b71c1c;
+}
+.picking__card {
+  border-radius: 14px;
+}
+
+/* --- tiến độ --- */
+
+.picking__progress-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.picking__progress-number {
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.picking__progress-total {
+  font-size: 24px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.picking__progress-percent {
+  margin-left: auto;
+  font-size: 20px;
+  font-weight: 600;
+  color: #1565c0;
+}
+
+.picking__session {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.picking__session--mine {
+  color: #2e7d32;
+  font-weight: 500;
+}
+.picking__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.picking__chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+  font-size: 13px;
+}
+
+.picking__chip--fifo {
+  background: #fff3e0;
+  color: #e65100;
+  font-weight: 500;
+}
+/* --- nút chính --- */
+
+/* Hàng nút chốt phiếu: nằm ngang, dồn trái. Xếp dọc và kéo hết bề ngang là
+   kiểu của màn tablet; trên PC nó biến một cái nút thành một dải màu. */
+.picking__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.picking__primary {
+  height: 48px;
+  font-size: 16px;
+}
+
+.picking__secondary {
+  height: 44px;
+  font-size: 14px;
+  margin-top: 0;
+}
+
+/* --- thông báo --- */
+
+.picking__notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.05);
+  font-size: 15px;
+}
+
+.picking__notice--blocked {
+  background: #fdecea;
+  color: #b71c1c;
+}
+/* --- lịch sử quét --- */
+
+.picking__section {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.picking__scans {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.picking__scan {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.picking__scan--voided {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.picking__scan-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.picking__scan-title {
+  margin: 0;
+  font-weight: 500;
+}
+
+.picking__scan-lot {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e3f2fd;
+  color: #0d47a1;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.picking__scan-meta {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.55);
+}
+/* --- phiếu xuất --- */
+
+.picking__done {
+  border-left: 6px solid #2e7d32;
+}
+
+.picking__done-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 20px;
+  color: #1b5e20;
+}
+
+.picking__done-meta {
+  margin: 0 0 16px;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.picking__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.picking__table th,
+.picking__table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.picking__num {
+  text-align: right;
+}
+
+/* ------------------------------------------------- Máy quét cầm tay (< 600px) */
+/* PDA Android 4-5 inch, cầm một tay, bóp cò quét: mọi thứ xếp một cột, chữ nhỏ
+   hơn tablet một chút nhưng nút vẫn tối thiểu 44px; mã vật tư không bẻ dòng. */
+@media (max-width: 599px) {
+  .picking {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .picking__header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .picking__title {
+    font-size: 22px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .picking__subtitle {
+    font-size: 13px;
+  }
+
+  .picking__status {
+    gap: 8px;
+
+    > button,
+    > a[mat-stroked-button] {
+      flex: 1 1 auto;
+      min-height: 44px;
+    }
+  }
+  .picking__card {
+    border-radius: 12px;
+  }
+
+  .picking__progress-number {
+    font-size: 40px;
+  }
+
+  .picking__progress-total {
+    font-size: 18px;
+  }
+
+  .picking__progress-percent {
+    font-size: 17px;
+  }
+
+  .picking__session {
+    font-size: 13px;
+  }
+  .picking__chips {
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .picking__chip {
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+  .picking__primary {
+    height: 56px;
+    font-size: 18px;
+  }
+
+  .picking__secondary {
+    height: 48px;
+    font-size: 15px;
+    margin-top: 0;
+  }
+
+  .picking__notice {
+    font-size: 14px;
+    padding: 10px 12px;
+  }
+  .picking__scan {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .picking__scan-title {
+    font-size: 14px;
+  }
+
+  .picking__scan-meta {
+    font-size: 12px;
+  }
+
+  .picking__table th,
+.picking__table td {
+    padding: 6px 6px;
+    font-size: 13px;
+  }
+}
+
+/* ------------------------------------------------------------ chế độ PC --
+   Màn rộng, chuột và bàn phím: bảng thay cho thẻ, nhập lẻ ngay trên dòng. */
+.picking--desktop {
+  max-width: 1280px;
+}
+
+.picking__lines-table {
+  width: 100%;
+
+  th,
+  td {
+    vertical-align: middle;
+  }
+
+  td {
+    padding: 8px 10px;
+  }
+}
+
+.picking__lines-table .picking__chip {
+  white-space: nowrap;
+}
+
+.picking__lines-table td:nth-child(2) {
+  min-width: 190px;
+}
+
+.picking__row--done {
+  opacity: 0.6;
+}
+
+.picking__muted {
+  color: var(--mms-muted);
+  font-size: 12.5px;
+}
+.picking__reason-col {
+  min-width: 190px;
+}
+
+/* ------------------------------------------------- Picking (PC) kiểu master */
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.code {
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-weight: 600;
+  color: var(--mms-primary);
+}
+
+/* Cả dòng bấm được: người ở kho không phải nhắm vào đúng cái nút nhỏ. */
+.picking__row-click {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mms-surface-alt, #f8fafc);
+  }
+}
+
+/* Ô Actual: ô nhập duy nhất của bảng, nên phải nhìn ra ngay là gõ được. */
+.picking__actual {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.picking__actual-input {
+  width: 92px;
+  padding: 7px 10px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--mms-text);
+  background: #fff;
+  border: 1px solid var(--mms-primary);
+  border-radius: 8px;
+
+  &:focus {
+    outline: 2px solid rgba(37, 99, 235, 0.25);
+    outline-offset: 1px;
+  }
+
+  &:disabled {
+    color: var(--mms-text-muted, #64748b);
+    background: #f1f5f9;
+    border-color: var(--mms-border);
+  }
+}
+
+.picking__actual-limit {
+  font-size: 12px;
+  color: var(--mms-text-muted, #64748b);
+  white-space: nowrap;
+}
+
+/* Bảng danh sách phiếu: mã phiếu và ngày không được xuống dòng, chỉ mục đích
+   mới được xuống — một mã bị bẻ làm ba dòng thì đọc lướt không ra. */
+.picking__list {
+  min-width: 1080px;
+
+  th,
+  td {
+    white-space: nowrap;
+  }
+}
+
+.picking__list-wrap {
+  white-space: normal !important;
+  min-width: 220px;
+  max-width: 340px;
+}
+
+/* Cột tiến độ: con số trước, thanh sau, chú thích nhỏ cuối — đọc một mắt là
+   biết phiếu nào còn việc mà không phải mở ra. */
+.picking__list-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+
+  mat-progress-bar {
+    height: 6px;
+    border-radius: 3px;
+  }
+}
+
+/* Cột tiến độ không theo luật "không xuống dòng" của bảng: chú thích của nó
+   được phép gãy dòng, nếu không cả bảng phải rộng theo câu chữ. */
+.picking__list td .picking__list-progress,
+.picking__list td .picking__list-progress * {
+  white-space: normal;
+}
+
+.picking__short-flag {
+  color: #b42318;
+}
+
+/* Hàng mở rộng của danh sách: khi đóng thì cao 0, không vẽ viền, không chiếm
+   chỗ — Material vẫn dựng nó cho mọi dòng nên phải tự giấu. */
+.picking__detail-row--hidden {
+  height: 0;
+
+  td {
+    padding: 0 !important;
+    border: 0 !important;
+  }
+}
+
+.picking__detail-row td {
+  padding: 0;
+  background: #f8fafc;
+}
+
+/* Dòng đang mở: nổi lên một chút để thấy bảng bên dưới thuộc về nó. */
+.picking__row--open td {
+  background: #eff6ff;
+  font-weight: 500;
+}
+
+/* Bảng nhập mở trong danh sách: chừa lề cho đỡ dính mép, bỏ bo góc thẻ. */
+.picking__inline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.picking__inline--compact {
+  padding: 14px 16px 18px;
+  white-space: normal;
+}
+
+/* Cột nút: cho đủ chỗ trước, phần còn lại chia cho các cột chữ — nếu không
+   nút Open bị bóp đến mức lòi ra ngoài mép bảng. */
+.picking__list th:last-child,
+.picking__list td:last-child {
+  width: 1%;
+  min-width: 112px;
+}
+
+.picking__list-progress-text {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Biểu tượng trong nhãn người giữ phiếu: bằng chữ, không đội nhãn lên. */
+.picking__list-icon {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+  vertical-align: text-bottom;
+}
+
+/* Bảng dòng hàng của màn PC: tên vật tư được xuống dòng, phần còn lại thì
+   không — bảng bị bóp lại sẽ bẻ cả mã và con số, đọc không ra. */
+.picking__lines-table--pc {
+  min-width: 900px;
+
+  th,
+  td {
+    white-space: nowrap;
+  }
+
+  td:nth-child(3) {
+    white-space: normal;
+    min-width: 200px;
+    max-width: 280px;
+  }
+}
+
+/* Bảng rộng hơn thẻ thì cuộn trong thẻ, không đẩy cả trang trượt ngang. */
+.picking__table-scroll {
+  overflow-x: auto;
+}

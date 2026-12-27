@@ -1,0 +1,470 @@
+<div class="page bc-page">
+  <div class="page__header">
+    <div>
+      <h1 class="page__title">Budget &amp; WBS Check</h1>
+      <p class="page__subtitle">
+        Check monthly budget by Department / Cost Center / WBS, contact budget owner for top-up, and trace WBS usage by Request &amp; Part.
+      </p>
+    </div>
+
+    @if (canManageWbs()) {
+      <button mat-flat-button color="primary" type="button" (click)="openNewWbs()">
+        <mat-icon>add</mat-icon>
+        New WBS Code
+      </button>
+    }
+  </div>
+
+  <mat-card class="table-card bc-card" appearance="outlined">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <mat-tab-group
+      class="bc-tabs"
+      animationDuration="0ms"
+      [selectedIndex]="activeTab()"
+      (selectedIndexChange)="activeTab.set($event)"
+    >
+      <!-- TAB 1: MONTHLY BUDGET CHECK & CONTACT -->
+      <mat-tab [label]="'Monthly Budget Check (' + monthlyRows().length + ')'">
+        <div class="bc-tab-body">
+          <app-filter-bar
+            [loading]="loading()"
+            (search)="loadMonthly()"
+            (reset)="resetMonthly()"
+            [showRefresh]="false"
+          >
+            <input
+              type="month"
+              class="fb-input"
+              title="Month"
+              [ngModel]="month()"
+              (ngModelChange)="month.set($event); loadMonthly()"
+            />
+
+            <select
+              class="fb-select"
+              title="Department"
+              [ngModel]="departmentId()"
+              (ngModelChange)="departmentId.set($event); loadMonthly()"
+            >
+              <option [ngValue]="null">All departments</option>
+              @for (dept of departments(); track dept.id) {
+                <option [ngValue]="dept.id">{{ dept.code }} · {{ dept.name }}</option>
+              }
+            </select>
+
+            <input
+              type="text"
+              class="fb-input bc-search"
+              placeholder="Search WBS / Cost Center / Contact"
+              [ngModel]="searchText()"
+              (ngModelChange)="searchText.set($event)"
+              (keydown.enter)="loadMonthly()"
+            />
+          </app-filter-bar>
+
+          <div class="bc-kpis">
+            <div class="bc-kpi">
+              <span>Monthly Budget ({{ month() }})</span>
+              <strong>{{ monthlyTotals().budget | number: '1.0-0' }} ₫</strong>
+            </div>
+            <div class="bc-kpi bc-kpi--blue">
+              <span>Reserved</span>
+              <strong>{{ monthlyTotals().reserved | number: '1.0-0' }} ₫</strong>
+            </div>
+            <div class="bc-kpi">
+              <span>Used (Issued)</span>
+              <strong>{{ monthlyTotals().used | number: '1.0-0' }} ₫</strong>
+            </div>
+            <div class="bc-kpi bc-kpi--green">
+              <span>Remaining</span>
+              <strong>{{ monthlyTotals().remaining | number: '1.0-0' }} ₫</strong>
+            </div>
+          </div>
+
+          <div class="bc-table-wrap">
+            <table class="bc-table">
+              <thead>
+                <tr>
+                  <th>WBS Code</th>
+                  <th>Cost Center</th>
+                  <th>Department</th>
+                  <th class="num">Monthly Budget</th>
+                  <th class="num">Reserved</th>
+                  <th class="num">Used</th>
+                  <th class="num">Remaining</th>
+                  <th class="center">Requests</th>
+                  <th>Budget Contact (Top-up)</th>
+                  <th class="center">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of monthlyRows(); track row.wbsCodeId) {
+                  <tr [class.bc-row--empty]="remainingTone(row) === 'empty'">
+                    <td>
+                      <div class="bc-code-line">
+                        <span class="bc-cat">{{ row.category }}</span>
+                        <strong class="code">{{ row.wbsCode }}</strong>
+                      </div>
+                      <div class="bc-sub">{{ row.wbsName }}</div>
+                    </td>
+                    <td>
+                      <div class="code">{{ row.costCenterCode }}</div>
+                      <div class="bc-sub">{{ row.costCenterName }}</div>
+                    </td>
+                    <td>
+                      <strong>{{ row.departmentCode }}</strong>
+                      <div class="bc-sub">{{ row.departmentName }}</div>
+                    </td>
+                    <td class="num strong">{{ row.monthlyBudget | number: '1.0-0' }} ₫</td>
+                    <td class="num bc-reserved">{{ row.reservedAmount | number: '1.0-0' }} ₫</td>
+                    <td class="num">{{ row.usedAmount | number: '1.0-0' }} ₫</td>
+                    <td class="num">
+                      <span class="bc-rem" [class]="'bc-rem--' + remainingTone(row)">
+                        {{ row.remainingAmount | number: '1.0-0' }} ₫
+                      </span>
+                      <div class="bc-bar">
+                        <div
+                          class="bc-bar__fill"
+                          [class]="'bc-bar__fill--' + remainingTone(row)"
+                          [style.width.%]="usagePercent(row)"
+                        ></div>
+                      </div>
+                    </td>
+                    <td class="center">
+                      <button
+                        type="button"
+                        class="bc-link-btn"
+                        matTooltip="View Requests & Parts using this WBS"
+                        (click)="inspectWbsUsage(row)"
+                      >
+                        {{ row.requestCount }}
+                        <mat-icon>open_in_new</mat-icon>
+                      </button>
+                    </td>
+                    <td>
+                      <div class="bc-contact-name">{{ row.contactName }}</div>
+                      <div class="bc-contact-meta">
+                        <a [href]="'mailto:' + row.contactEmail">{{ row.contactEmail }}</a>
+                        @if (row.contactPhone) {
+                          <span> · {{ row.contactPhone }}</span>
+                        }
+                      </div>
+                    </td>
+                    <td class="center">
+                      <button
+                        mat-stroked-button
+                        [color]="remainingTone(row) === 'ok' ? 'primary' : 'warn'"
+                        type="button"
+                        class="bc-topup-btn"
+                        (click)="openTopUp(row)"
+                      >
+                        <mat-icon>mail</mat-icon>
+                        Top-up
+                        @if (row.topUpRequestCount > 0) {
+                          <span class="bc-badge">{{ row.topUpRequestCount }}</span>
+                        }
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+
+            @if (!loading() && monthlyRows().length === 0) {
+              <div class="empty-state">
+                <mat-icon>account_balance_wallet</mat-icon>
+                <p>No WBS / monthly budgets match the current filters.</p>
+              </div>
+            }
+          </div>
+        </div>
+      </mat-tab>
+
+      <!-- TAB 2: WBS & COST USAGE TRACE (REQUEST -> PART) -->
+      <mat-tab [label]="'WBS & Cost Usage Trace (' + traceRows().length + ')'">
+        <div class="bc-tab-body">
+          <app-filter-bar
+            [loading]="loading()"
+            (search)="loadTrace()"
+            (reset)="resetTrace()"
+            [showRefresh]="false"
+          >
+            <input
+              type="month"
+              class="fb-input"
+              title="Month (clear for all months)"
+              [ngModel]="traceMonth()"
+              (ngModelChange)="traceMonth.set($event); loadTrace()"
+            />
+
+            <select
+              class="fb-select"
+              title="Department"
+              [ngModel]="traceDeptId()"
+              (ngModelChange)="traceDeptId.set($event); loadTrace()"
+            >
+              <option [ngValue]="null">All departments</option>
+              @for (dept of departments(); track dept.id) {
+                <option [ngValue]="dept.id">{{ dept.code }} · {{ dept.name }}</option>
+              }
+            </select>
+
+            <input
+              type="text"
+              class="fb-input"
+              placeholder="WBS Code"
+              [ngModel]="traceWbs()"
+              (ngModelChange)="traceWbs.set($event)"
+              (keydown.enter)="loadTrace()"
+            />
+
+            <input
+              type="text"
+              class="fb-input"
+              placeholder="Cost Center"
+              [ngModel]="traceCostCenter()"
+              (ngModelChange)="traceCostCenter.set($event)"
+              (keydown.enter)="loadTrace()"
+            />
+
+            <input
+              type="text"
+              class="fb-input"
+              placeholder="Request #"
+              [ngModel]="traceRequest()"
+              (ngModelChange)="traceRequest.set($event)"
+              (keydown.enter)="loadTrace()"
+            />
+
+            <input
+              type="text"
+              class="fb-input"
+              placeholder="Part code / name"
+              [ngModel]="traceMaterial()"
+              (ngModelChange)="traceMaterial.set($event)"
+              (keydown.enter)="loadTrace()"
+            />
+
+            <button mat-stroked-button type="button" (click)="exportTraceCsv()">
+              <mat-icon>download</mat-icon>
+              Export CSV
+            </button>
+          </app-filter-bar>
+
+          <div class="bc-kpis">
+            <div class="bc-kpi">
+              <span>Requests</span>
+              <strong>{{ traceTotals().requests }}</strong>
+            </div>
+            <div class="bc-kpi">
+              <span>Part Lines</span>
+              <strong>{{ traceTotals().lines }}</strong>
+            </div>
+            <div class="bc-kpi">
+              <span>Qty Req / Issued</span>
+              <strong>
+                {{ traceTotals().qtyReq | number: '1.0-2' }} / {{ traceTotals().qtyIssued | number: '1.0-2' }}
+              </strong>
+            </div>
+            <div class="bc-kpi bc-kpi--blue">
+              <span>Budgeted Amt</span>
+              <strong>{{ traceTotals().budgetAmt | number: '1.0-0' }} ₫</strong>
+            </div>
+            <div class="bc-kpi bc-kpi--green">
+              <span>Issued Amt</span>
+              <strong>{{ traceTotals().issuedAmt | number: '1.0-0' }} ₫</strong>
+            </div>
+          </div>
+
+          <div class="bc-table-wrap">
+            <table class="bc-table">
+              <thead>
+                <tr>
+                  <th>WBS Code</th>
+                  <th>Cost Center</th>
+                  <th>Department</th>
+                  <th>Request #</th>
+                  <th>Date</th>
+                  <th>Status</th>
+                  <th>Part</th>
+                  <th>UoM</th>
+                  <th class="num">Qty Req</th>
+                  <th class="num">Qty Issued</th>
+                  <th class="num">Unit Price</th>
+                  <th class="num">Budget Amt</th>
+                  <th class="num">Issued Amt</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of pagedTraceRows(); track row.issueRequestDetailId) {
+                  <tr>
+                    <td><strong class="code">{{ row.wbsCode }}</strong></td>
+                    <td><span class="code">{{ row.costCenterCode }}</span></td>
+                    <td>{{ row.departmentCode }}</td>
+                    <td>
+                      <a class="bc-req-link" [routerLink]="['/issue-requests', row.issueRequestId]">
+                        {{ row.requestNumber }}
+                      </a>
+                    </td>
+                    <td>{{ row.requestDate | date: 'dd/MM/yyyy' }}</td>
+                    <td>
+                      <span class="flag" [class.flag--on]="row.fulfillmentStatus === 'Completed'">
+                        {{ row.fulfillmentStatus === 'Completed' ? 'Issued' : row.approvalStatus }}
+                      </span>
+                    </td>
+                    <td>
+                      <strong>{{ row.materialCode }}</strong>
+                      <div class="bc-sub">{{ row.materialName }}</div>
+                    </td>
+                    <td>{{ row.uomCode }}</td>
+                    <td class="num">{{ row.requestedQuantity | number: '1.0-2' }}</td>
+                    <td class="num strong">{{ row.issuedQuantity | number: '1.0-2' }}</td>
+                    <td class="num">{{ row.unitPrice | number: '1.0-0' }} ₫</td>
+                    <td class="num strong">{{ row.budgetAmount | number: '1.0-0' }} ₫</td>
+                    <td class="num bc-issued">{{ row.issuedAmount | number: '1.0-0' }} ₫</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+
+            @if (!loading() && traceRows().length === 0) {
+              <div class="empty-state">
+                <mat-icon>search_off</mat-icon>
+                <p>No issue request lines match the current WBS / Cost Center filters.</p>
+              </div>
+            }
+          </div>
+
+          <mat-paginator
+            [length]="traceRows().length"
+            [pageIndex]="tracePageIndex()"
+            [pageSize]="tracePageSize()"
+            [pageSizeOptions]="[10, 15, 25, 50]"
+            showFirstLastButtons
+            (page)="onTracePage($event)"
+          />
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+  </mat-card>
+
+  <!-- MODAL: REQUEST BUDGET TOP-UP -->
+  @if (topUpTarget(); as target) {
+    <div class="bc-modal-backdrop" (click)="closeTopUp()">
+      <div class="bc-modal" (click)="$event.stopPropagation()">
+        <h3>Request Budget Top-Up</h3>
+        <p class="bc-modal__sub">
+          <strong>{{ target.wbsCode }}</strong> · {{ target.departmentName }} · Month {{ target.yearMonth }}
+        </p>
+        <div class="bc-modal__contact">
+          <mat-icon>support_agent</mat-icon>
+          <div>
+            <div><strong>{{ target.contactName }}</strong></div>
+            <div>{{ target.contactEmail }}{{ target.contactPhone ? ' · ' + target.contactPhone : '' }}</div>
+          </div>
+        </div>
+
+        <label class="bc-field">
+          <span>Requested Additional Amount (VND)</span>
+          <input type="number" class="fb-input" min="100000" step="500000" [ngModel]="topUpAmount()" (ngModelChange)="topUpAmount.set(+$event)" />
+        </label>
+
+        <label class="bc-field">
+          <span>Reason</span>
+          <textarea class="bc-textarea" rows="3" placeholder="Explain why additional monthly budget is needed..." [ngModel]="topUpReason()" (ngModelChange)="topUpReason.set($event)"></textarea>
+        </label>
+
+        <div class="bc-modal__actions">
+          <button mat-stroked-button type="button" (click)="closeTopUp()">Cancel</button>
+          <button mat-flat-button color="primary" type="button" [disabled]="topUpBusy()" (click)="submitTopUp()">
+            <mat-icon>send</mat-icon>
+            Send Top-Up Email
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- MODAL: NEW WBS CODE (AUTO-FORMULA + EDITABLE FOR SAP) -->
+  @if (showNewWbs()) {
+    <div class="bc-modal-backdrop" (click)="showNewWbs.set(false)">
+      <div class="bc-modal bc-modal--wide" (click)="$event.stopPropagation()">
+        <h3>Create WBS Code</h3>
+        <p class="bc-modal__sub">
+          Code is auto-suggested by formula <code>&lt;TYPE&gt;-&lt;YEAR&gt;-&lt;DEPT&gt;-&lt;SEQ&gt;</code> and can be edited to match SAP WBS.
+        </p>
+
+        <div class="bc-form-grid">
+          <label class="bc-field">
+            <span>Department</span>
+            <select class="fb-select" [ngModel]="newWbsDeptId()" (ngModelChange)="onNewWbsDeptChange($event)">
+              @for (d of departments(); track d.id) {
+                <option [ngValue]="d.id">{{ d.code }} · {{ d.name }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="bc-field">
+            <span>Cost Center</span>
+            <select class="fb-select" [ngModel]="newWbsCcId()" (ngModelChange)="newWbsCcId.set($event)">
+              @for (cc of filteredNewWbsCostCenters(); track cc.id) {
+                <option [ngValue]="cc.id">{{ cc.code }} · {{ cc.name }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="bc-field">
+            <span>Category</span>
+            <select class="fb-select" [ngModel]="newWbsCategory()" (ngModelChange)="newWbsCategory.set($event); suggestWbsCode()">
+              <option value="OPX">OPX · Operating Expense</option>
+              <option value="CAP">CAP · Capital / Equipment</option>
+              <option value="MNT">MNT · Major Maintenance</option>
+              <option value="PRJ">PRJ · Project / R&amp;D</option>
+            </select>
+          </label>
+
+          <label class="bc-field">
+            <span>WBS Code (SAP / Auto)</span>
+            <input type="text" class="fb-input" [ngModel]="newWbsCode()" (ngModelChange)="newWbsCode.set($event)" />
+          </label>
+
+          <label class="bc-field bc-field--full">
+            <span>WBS Description / Name</span>
+            <input type="text" class="fb-input" placeholder="e.g. Line 3 Spare Parts Budget" [ngModel]="newWbsName()" (ngModelChange)="newWbsName.set($event)" />
+          </label>
+
+          <label class="bc-field">
+            <span>Monthly Budget (VND)</span>
+            <input type="number" class="fb-input" min="0" step="1000000" [ngModel]="newWbsMonthlyBudget()" (ngModelChange)="newWbsMonthlyBudget.set(+$event)" />
+          </label>
+
+          <label class="bc-field">
+            <span>Contact Name</span>
+            <input type="text" class="fb-input" [ngModel]="newWbsContactName()" (ngModelChange)="newWbsContactName.set($event)" />
+          </label>
+
+          <label class="bc-field">
+            <span>Contact Email</span>
+            <input type="email" class="fb-input" [ngModel]="newWbsContactEmail()" (ngModelChange)="newWbsContactEmail.set($event)" />
+          </label>
+
+          <label class="bc-field">
+            <span>Contact Phone / Ext</span>
+            <input type="text" class="fb-input" [ngModel]="newWbsContactPhone()" (ngModelChange)="newWbsContactPhone.set($event)" />
+          </label>
+        </div>
+
+        <div class="bc-modal__actions">
+          <button mat-stroked-button type="button" (click)="showNewWbs.set(false)">Cancel</button>
+          <button mat-flat-button color="primary" type="button" [disabled]="newWbsBusy()" (click)="saveNewWbs()">
+            <mat-icon>save</mat-icon>
+            Save WBS
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

@@ -1,0 +1,452 @@
+<div class="page pkd-page">
+  <div class="page__header">
+    <h1 class="page__title">Picking (PC)</h1>
+  </div>
+
+  <app-filter-bar
+    [loading]="loading()"
+    (search)="applyFilters()"
+    (reset)="resetFilters()"
+    (refresh)="load()"
+    [showRefresh]="false"
+  >
+    <input
+      type="text"
+      class="fb-input pkd-search-order"
+      list="pkd-order-list"
+      [placeholder]="activeTab() === 0 ? 'Search Request #' : 'Search Request # / Issue Note #'"
+      [ngModel]="draftRequestNumber()"
+      (ngModelChange)="draftRequestNumber.set($event)"
+      (keydown.enter)="applyFilters()"
+    />
+    <datalist id="pkd-order-list">
+      @for (num of requestNumbers(); track num) {
+        <option [value]="num"></option>
+      }
+    </datalist>
+
+    <input
+      type="text"
+      class="fb-input"
+      placeholder="Search Part code / name"
+      [ngModel]="draftPart()"
+      (ngModelChange)="draftPart.set($event)"
+      (keydown.enter)="applyFilters()"
+    />
+
+    <select
+      class="fb-select"
+      title="Department"
+      [ngModel]="departmentId()"
+      (ngModelChange)="departmentId.set($event)"
+    >
+      <option [ngValue]="null">All departments</option>
+      @for (dept of departments(); track dept.id) {
+        <option [ngValue]="dept.id">{{ dept.code }} · {{ dept.name }}</option>
+      }
+    </select>
+
+    <select
+      class="fb-select"
+      title="Line status"
+      [ngModel]="statusFilter()"
+      (ngModelChange)="statusFilter.set($event)"
+    >
+      <option value="All">All statuses</option>
+      @if (activeTab() === 0) {
+        <option value="pending">Not started</option>
+        <option value="doing">Picking</option>
+      }
+      <option value="done">Done</option>
+      <option value="short">Short</option>
+    </select>
+  </app-filter-bar>
+
+  <mat-card class="table-card pkd-card" appearance="outlined">
+    @if (loading() || busyRequestId() !== null) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <mat-tab-group
+      class="pkd-tabs"
+      animationDuration="0ms"
+      [selectedIndex]="activeTab()"
+      (selectedIndexChange)="onTabChange($event)"
+    >
+      <!-- TAB 1: CHƯA PICKING / ĐANG PICKING -->
+      <mat-tab [label]="'Pending Picking (' + filteredRows().length + ')'">
+        <div class="pkd-tab-body">
+          <div
+            class="pkd-scroll"
+            appAutoRows
+            [autoRowsCurrent]="pageSize()"
+            (autoRows)="onAutoRows($event)"
+            (keydown.enter)="applyFilters()"
+          >
+            <table class="pkd-table">
+              <thead>
+                <tr>
+                  <th class="pkd-pin pkd-pin--act">Action</th>
+                  <th class="pkd-pin pkd-pin--req">Request #</th>
+                  <th class="pkd-pin pkd-pin--ost pkd-pin--edge">Order Status</th>
+                  <th>Plan Issue Date</th>
+                  <th>Department</th>
+                  <th>Part</th>
+                  <th>Material Name</th>
+                  <th class="num">Size</th>
+                  <th class="num">Stock</th>
+                  <th class="num">Qty</th>
+                  <th class="num">Qty Actual</th>
+                  <th>Part Status</th>
+                  <th>Reason</th>
+                  <th>Picker</th>
+                  <th>Picking DateTime</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of pagedRows(); track row.issueRequestDetailId; let i = $index) {
+                  <tr
+                    [class.pkd-row--group-start]="isFirstOfOrder(pagedRows(), i) && i > 0"
+                    [class.pkd-row--overdue]="isPendingOverdue(row)"
+                    [class.pkd-row--done]="lineStatusKind(row) === 'done'"
+                    [class.pkd-row--short]="lineStatusKind(row) === 'short'"
+                  >
+                    @if (isFirstOfOrder(pagedRows(), i)) {
+                      <td
+                        class="pkd-pin pkd-pin--act pkd-merged"
+                        [class.pkd-merged--overdue]="isOrderOverdue(pagedRows(), i, false)"
+                        [attr.rowspan]="orderRowSpan(pagedRows(), i)"
+                      >
+                        @if (!row.isClaimed) {
+                          <button
+                            mat-flat-button
+                            color="primary"
+                            type="button"
+                            class="pkd-claim-btn"
+                            [disabled]="busyRequestId() === row.issueRequestId"
+                            (click)="claim(row)"
+                          >
+                            <mat-icon>pan_tool</mat-icon>
+                            Claim
+                          </button>
+                        } @else if (row.isMine) {
+                          <div class="pkd-act-group">
+                            <button
+                              mat-flat-button
+                              color="primary"
+                              type="button"
+                              class="pkd-finish-btn"
+                              [disabled]="
+                                busyRequestId() === row.issueRequestId || !canFinishOrder(row)
+                              "
+                              [matTooltip]="
+                                canFinishOrder(row)
+                                  ? 'Complete & issue goods'
+                                  : 'All parts must be Done (full qty or reason selected) before finishing'
+                              "
+                              (click)="finish(row)"
+                            >
+                              <mat-icon>check</mat-icon>
+                              Finish
+                            </button>
+                            <button
+                              mat-icon-button
+                              type="button"
+                              matTooltip="Release picking session"
+                              [disabled]="busyRequestId() === row.issueRequestId"
+                              (click)="release(row)"
+                            >
+                              <mat-icon>logout</mat-icon>
+                            </button>
+                          </div>
+                        } @else {
+                          <div class="pkd-act-group">
+                            <span class="flag flag--danger" matTooltip="Locked by {{ row.claimedByFullName }}">
+                              <mat-icon class="pkd-lock-icon">lock</mat-icon>
+                              Locked
+                            </span>
+                            @if (canForceRelease()) {
+                              <button
+                                mat-icon-button
+                                color="warn"
+                                type="button"
+                                matTooltip="Force release session"
+                                [disabled]="busyRequestId() === row.issueRequestId"
+                                (click)="forceRelease(row)"
+                              >
+                                <mat-icon>lock_open</mat-icon>
+                              </button>
+                            }
+                          </div>
+                        }
+                      </td>
+
+                      <td
+                        class="pkd-pin pkd-pin--req pkd-merged"
+                        [class.pkd-merged--overdue]="isOrderOverdue(pagedRows(), i, false)"
+                        [attr.rowspan]="orderRowSpan(pagedRows(), i)"
+                      >
+                        <span class="code">{{ row.requestNumber }}</span>
+                      </td>
+
+                      <td
+                        class="pkd-pin pkd-pin--ost pkd-pin--edge pkd-merged"
+                        [class.pkd-merged--overdue]="isOrderOverdue(pagedRows(), i, false)"
+                        [attr.rowspan]="orderRowSpan(pagedRows(), i)"
+                      >
+                        <span
+                          class="flag"
+                          [class.flag--on]="orderStatusKind(row, false) === 'done'"
+                          [class.flag--off]="orderStatusKind(row, false) === 'pending'"
+                        >
+                          {{ orderStatusLabel(row, false) }}
+                        </span>
+                      </td>
+                    }
+
+                    <td>
+                      <span class="pkd-plan" [class.pkd-plan--overdue]="isPendingOverdue(row)">
+                        {{ row.planIssueDate | date: 'dd/MM/yyyy' }}
+                        @if (isPendingOverdue(row)) {
+                          <span class="pkd-overdue-tag">Overdue</span>
+                        }
+                      </span>
+                    </td>
+
+                    <td>{{ row.departmentCode || row.departmentName || '—' }}</td>
+                    <td><strong>{{ row.materialCode }}</strong></td>
+
+                    <td class="pkd-name-cell" [title]="row.materialName">
+                      {{ row.materialName }}
+                      <span class="pkd-uom">{{ row.uomCode }}</span>
+                    </td>
+
+                    <td class="num">
+                      {{ row.packingRequired && row.masterMaterialSize > 0 ? (row.masterMaterialSize | number: '1.0-2') : '—' }}
+                    </td>
+
+                    <td class="num" [class.pkd-low]="row.availableStock < row.requestedQuantity">
+                      {{ row.availableStock | number: '1.0-2' }}
+                    </td>
+
+                    <td class="num"><strong>{{ row.requestedQuantity | number: '1.0-2' }}</strong></td>
+
+                    <td class="num">
+                      <input
+                        #qtyInput
+                        type="number"
+                        class="pkd-qty-input"
+                        min="0"
+                        step="1"
+                        [max]="actualLimit(row)"
+                        [value]="row.scannedQuantity"
+                        [disabled]="!row.canEdit || busyRequestId() === row.issueRequestId"
+                        [title]="row.canEdit ? 'Max ' + actualLimit(row) : 'Click Claim to edit'"
+                        (keydown.enter)="$event.stopPropagation(); qtyInput.blur()"
+                        (change)="setActual(row, qtyInput)"
+                      />
+                    </td>
+
+                    <td>
+                      @if (row.canEdit && row.scannedQuantity < actualLimit(row)) {
+                        <button
+                          type="button"
+                          class="flag pkd-quick-btn"
+                          [class.flag--off]="lineStatusKind(row) === 'pending'"
+                          [disabled]="busyRequestId() === row.issueRequestId"
+                          title="Click to pick full quantity"
+                          (click)="quickFill(row)"
+                        >
+                          {{ lineStatusLabel(row) }}
+                        </button>
+                      } @else {
+                        <span
+                          class="flag"
+                          [class.flag--on]="lineStatusKind(row) === 'done'"
+                          [class.flag--danger]="lineStatusKind(row) === 'short'"
+                          [class.flag--off]="lineStatusKind(row) === 'pending'"
+                        >
+                          {{ lineStatusLabel(row) }}
+                        </span>
+                      }
+                    </td>
+
+                    <td class="pkd-reason-cell">
+                      @if (row.canEdit && row.scannedQuantity < row.requestedQuantity) {
+                        <app-shortage-reason-select
+                          scope="Picking"
+                          [value]="row.shortageReasonId"
+                          [disabled]="busyRequestId() === row.issueRequestId"
+                          [label]="'Shortage reason for ' + row.materialCode"
+                          (changed)="setReason(row, $event)"
+                        />
+                      } @else {
+                        <span class="pkd-muted">
+                          {{ row.scannedQuantity >= row.requestedQuantity ? '—' : (row.shortageReasonName || '—') }}
+                        </span>
+                      }
+                    </td>
+
+                    <td>
+                      @if (row.isMine) {
+                        <span class="flag flag--on">You</span>
+                      } @else if (row.claimedByFullName) {
+                        <span>{{ row.claimedByFullName }}</span>
+                      } @else {
+                        <span class="pkd-muted">—</span>
+                      }
+                    </td>
+
+                    <td class="pkd-dt">
+                      {{ row.pickingDateTime ? (row.pickingDateTime | date: 'dd/MM/yyyy HH:mm') : '—' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+
+            @if (!loading() && filteredRows().length === 0) {
+              <div class="empty-state">
+                <mat-icon>inventory_2</mat-icon>
+                <p>No pending picking lines match the current filters.</p>
+              </div>
+            }
+          </div>
+
+          <mat-paginator
+            [length]="filteredRows().length"
+            [pageIndex]="pageIndex()"
+            [pageSize]="pageSize()"
+            hidePageSize
+            showFirstLastButtons
+            (page)="onPageChange($event)"
+          />
+        </div>
+      </mat-tab>
+
+      <!-- TAB 2: ĐÃ XUẤT KHO -->
+      <mat-tab [label]="'Issued (' + filteredIssuedRows().length + ')'">
+        <div class="pkd-tab-body">
+          <div
+            class="pkd-scroll"
+            appAutoRows
+            [autoRowsCurrent]="issuedPageSize()"
+            (autoRows)="onIssuedAutoRows($event)"
+            (keydown.enter)="applyFilters()"
+          >
+            <table class="pkd-table">
+              <thead>
+                <tr>
+                  <th class="pkd-pin pkd-pin--act">Issue Note #</th>
+                  <th class="pkd-pin pkd-pin--req">Request #</th>
+                  <th class="pkd-pin pkd-pin--ost pkd-pin--edge">Order Status</th>
+                  <th>Plan Issue Date</th>
+                  <th>Department</th>
+                  <th>Part</th>
+                  <th>Material Name</th>
+                  <th class="num">Size</th>
+                  <th class="num">Qty</th>
+                  <th class="num">Qty Issued</th>
+                  <th>Part Status</th>
+                  <th>Reason</th>
+                  <th>Issued By</th>
+                  <th>Issued DateTime</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of pagedIssuedRows(); track row.issueRequestDetailId; let i = $index) {
+                  <tr
+                    [class.pkd-row--group-start]="isFirstOfOrder(pagedIssuedRows(), i) && i > 0"
+                    [class.pkd-row--overdue]="isIssuedLate(row)"
+                  >
+                    @if (isFirstOfOrder(pagedIssuedRows(), i)) {
+                      <td
+                        class="pkd-pin pkd-pin--act pkd-merged"
+                        [class.pkd-merged--overdue]="isOrderOverdue(pagedIssuedRows(), i, true)"
+                        [attr.rowspan]="orderRowSpan(pagedIssuedRows(), i)"
+                      >
+                        <span class="code">{{ row.transactionNumber || '—' }}</span>
+                      </td>
+
+                      <td
+                        class="pkd-pin pkd-pin--req pkd-merged"
+                        [class.pkd-merged--overdue]="isOrderOverdue(pagedIssuedRows(), i, true)"
+                        [attr.rowspan]="orderRowSpan(pagedIssuedRows(), i)"
+                      >
+                        <span class="code">{{ row.requestNumber }}</span>
+                      </td>
+
+                      <td
+                        class="pkd-pin pkd-pin--ost pkd-pin--edge pkd-merged"
+                        [class.pkd-merged--overdue]="isOrderOverdue(pagedIssuedRows(), i, true)"
+                        [attr.rowspan]="orderRowSpan(pagedIssuedRows(), i)"
+                      >
+                        <span class="flag flag--on">{{ orderStatusLabel(row, true) }}</span>
+                      </td>
+                    }
+
+                    <td>
+                      <span class="pkd-plan" [class.pkd-plan--overdue]="isIssuedLate(row)">
+                        {{ row.planIssueDate | date: 'dd/MM/yyyy' }}
+                        @if (isIssuedLate(row)) {
+                          <span class="pkd-overdue-tag">Late</span>
+                        }
+                      </span>
+                    </td>
+
+                    <td>{{ row.departmentCode || row.departmentName || '—' }}</td>
+                    <td><strong>{{ row.materialCode }}</strong></td>
+
+                    <td class="pkd-name-cell" [title]="row.materialName">
+                      {{ row.materialName }}
+                      <span class="pkd-uom">{{ row.uomCode }}</span>
+                    </td>
+
+                    <td class="num">
+                      {{ row.packingRequired && row.masterMaterialSize > 0 ? (row.masterMaterialSize | number: '1.0-2') : '—' }}
+                    </td>
+
+                    <td class="num">{{ row.requestedQuantity | number: '1.0-2' }}</td>
+                    <td class="num"><strong>{{ row.scannedQuantity | number: '1.0-2' }}</strong></td>
+
+                    <td>
+                      <span
+                        class="flag"
+                        [class.flag--on]="lineStatusKind(row, true) === 'done'"
+                        [class.flag--danger]="lineStatusKind(row, true) === 'short'"
+                      >
+                        {{ lineStatusLabel(row, true) }}
+                      </span>
+                    </td>
+
+                    <td><span class="pkd-muted">{{ row.shortageReasonName || '—' }}</span></td>
+                    <td>{{ row.claimedByFullName || '—' }}</td>
+                    <td class="pkd-dt">
+                      {{ row.pickingDateTime ? (row.pickingDateTime | date: 'dd/MM/yyyy HH:mm') : '—' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+
+            @if (!loading() && filteredIssuedRows().length === 0) {
+              <div class="empty-state">
+                <mat-icon>task_alt</mat-icon>
+                <p>No issued picking lines match the current filters.</p>
+              </div>
+            }
+          </div>
+
+          <mat-paginator
+            [length]="filteredIssuedRows().length"
+            [pageIndex]="issuedPageIndex()"
+            [pageSize]="issuedPageSize()"
+            hidePageSize
+            showFirstLastButtons
+            (page)="onIssuedPageChange($event)"
+          />
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+  </mat-card>
+</div>

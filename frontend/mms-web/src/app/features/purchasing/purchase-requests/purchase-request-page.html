@@ -1,0 +1,419 @@
+<div class="stock-page stock-page--fit">
+  <header class="stock-page__header">
+    <div class="stock-page__lead">
+      <div class="page__badge">
+        <mat-icon>add_shopping_cart</mat-icon>
+      </div>
+      <div>
+        <h1 class="stock-page__title">Purchase Requests (PR)</h1>
+        <p class="stock-page__subtitle">
+          Request material replenishment (auto-load below-minimum stock items) → Approve → Convert to Purchase Orders (PO) with supplier dispatch &amp; QR generation.
+        </p>
+      </div>
+    </div>
+
+    <div class="stock-page__actions">
+      @if (canCreate()) {
+        <button mat-flat-button color="primary" type="button" (click)="openCreate()">
+          <mat-icon>add</mat-icon>
+          New Purchase Request
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (loading() || working()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <!-- CREATE PR FORM -->
+  <!--
+    Đang tạo thì biểu mẫu chiếm trọn khung; xong hoặc huỷ sẽ quay lại danh sách.
+    Trước đây biểu mẫu nằm trên, đẩy danh sách xuống tận đáy trang.
+  -->
+  @if (creating()) {
+    <mat-card class="table-card--fit" appearance="outlined">
+      <mat-card-header style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+        <div>
+          <mat-card-title>Create New Purchase Request</mat-card-title>
+          <mat-card-subtitle>Select a warehouse, click "Load Below-Min Stock Items", or add line items manually</mat-card-subtitle>
+        </div>
+        <button mat-stroked-button type="button" (click)="loadLowStock()" [disabled]="working()">
+          <mat-icon>auto_fix_high</mat-icon>
+          Load Below-Min Stock Items
+        </button>
+      </mat-card-header>
+
+      <mat-card-content style="display:flex;flex-direction:column;gap:14px;padding-top:12px">
+        <div class="filter-bar">
+          <mat-form-field appearance="outline" class="filter-bar__field" subscriptSizing="dynamic">
+            <mat-label>Receiving Warehouse</mat-label>
+            <mat-select [ngModel]="formWarehouseId()" (ngModelChange)="formWarehouseId.set($event)">
+              @for (w of warehouses(); track w.id) {
+                <mat-option [value]="w.id">{{ w.code }} — {{ w.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="filter-bar__field" subscriptSizing="dynamic">
+            <mat-label>Required Date</mat-label>
+            <input matInput type="date" [ngModel]="formRequiredDate()" (ngModelChange)="formRequiredDate.set($event)" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="filter-bar__search" subscriptSizing="dynamic">
+            <mat-label>Purchase Purpose</mat-label>
+            <input matInput [ngModel]="formPurpose()" (ngModelChange)="formPurpose.set($event)" placeholder="e.g., Replenish production stock for December" />
+          </mat-form-field>
+        </div>
+
+        <div class="table-scroll">
+          <table class="stock-table">
+            <thead>
+              <tr>
+                <th>Material</th>
+                <th>Suggested Supplier</th>
+                <th class="num">Requested Qty</th>
+                <th class="num">Est. Unit Price</th>
+                <th class="num">Amount</th>
+                <th>Note</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of formLines(); track $index; let i = $index) {
+                <tr>
+                  <td style="min-width:220px">
+                    <mat-select
+                      [(ngModel)]="line.materialId"
+                      (ngModelChange)="onMaterialPick(line)"
+                      placeholder="Select material"
+                      style="width:100%"
+                    >
+                      @for (m of materialOptions(); track m.id) {
+                        <mat-option [value]="m.id">{{ m.materialCode }} — {{ m.materialName }}</mat-option>
+                      }
+                    </mat-select>
+                  </td>
+                  <td style="min-width:190px">
+                    <mat-select [(ngModel)]="line.suggestedSupplierId" placeholder="Unspecified" style="width:100%">
+                      <mat-option [value]="null">-- Decide later --</mat-option>
+                      @for (s of suppliers(); track s.id) {
+                        <mat-option [value]="s.id">{{ s.code }} — {{ s.name }}</mat-option>
+                      }
+                    </mat-select>
+                  </td>
+                  <td class="num">
+                    <input
+                      type="number"
+                      min="1"
+                      [(ngModel)]="line.requestedQuantity"
+                      style="width:88px;text-align:right;padding:6px;border:1px solid var(--mms-border-strong);border-radius:8px"
+                    />
+                  </td>
+                  <td class="num">
+                    <input
+                      type="number"
+                      min="0"
+                      [(ngModel)]="line.estimatedUnitPrice"
+                      style="width:110px;text-align:right;padding:6px;border:1px solid var(--mms-border-strong);border-radius:8px"
+                    />
+                  </td>
+                  <td class="num"><strong>{{ line.requestedQuantity * line.estimatedUnitPrice | number: '1.0-0' }} ₫</strong></td>
+                  <td>
+                    <input
+                      type="text"
+                      [(ngModel)]="line.note"
+                      placeholder="Note"
+                      style="width:140px;padding:6px;border:1px solid var(--mms-border-strong);border-radius:8px"
+                    />
+                  </td>
+                  <td>
+                    <button mat-icon-button type="button" (click)="removeLine(i)" [disabled]="formLines().length === 1">
+                      <mat-icon>delete_outline</mat-icon>
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+          <button mat-stroked-button type="button" (click)="addLine()">
+            <mat-icon>add</mat-icon>
+            Add Material Line
+          </button>
+
+          <div style="font-size:15px;font-weight:700">
+            Estimated Total: {{ formTotal() | number: '1.0-0' }} ₫
+          </div>
+        </div>
+
+        <div class="stock-page__actions">
+          <button mat-flat-button color="primary" type="button" (click)="savePr()" [disabled]="working()">
+            <mat-icon>save</mat-icon>
+            Save Purchase Request
+          </button>
+          <button mat-stroked-button type="button" (click)="creating.set(false)">Cancel</button>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  } @else {
+
+  <!-- FILTER BAR -->
+  <div class="filter-bar">
+    <mat-form-field appearance="outline" class="filter-bar__field" subscriptSizing="dynamic">
+      <mat-label>Status</mat-label>
+      <mat-select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); load()">
+        <mat-option [value]="null">All</mat-option>
+        <mat-option value="Draft">Draft</mat-option>
+        <mat-option value="Submitted">Pending Approval</mat-option>
+        <mat-option value="Approved">Approved</mat-option>
+        <mat-option value="ConvertedToPO">Converted to PO</mat-option>
+        <mat-option value="Rejected">Rejected</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="filter-bar__field" subscriptSizing="dynamic">
+      <mat-label>Warehouse</mat-label>
+      <mat-select [ngModel]="warehouseFilter()" (ngModelChange)="warehouseFilter.set($event); load()">
+        <mat-option [value]="null">All Warehouses</mat-option>
+        @for (w of warehouses(); track w.id) {
+          <mat-option [value]="w.id">{{ w.code }} — {{ w.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    @if (canCreate()) {
+      <button
+        mat-stroked-button
+        type="button"
+        [color]="onlyMine() ? 'primary' : undefined"
+        (click)="toggleMine(!onlyMine())"
+      >
+        <mat-icon>{{ onlyMine() ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+        My PRs Only
+      </button>
+    }
+
+    <button mat-flat-button color="primary" type="button" (click)="applyFilters()">
+      <mat-icon>search</mat-icon>
+      Search
+    </button>
+    <button mat-stroked-button type="button" (click)="resetFilters()">
+      <mat-icon>filter_alt_off</mat-icon>
+      Reset
+    </button>
+  </div>
+
+  <!-- Hai cột: danh sách PR bên trái, chi tiết PR đang chọn bên phải. -->
+  <div class="fit-split" [class.fit-split--one]="!selected()">
+  <mat-card class="table-card--fit" appearance="outlined">
+    <mat-card-content>
+      @if (rows().length === 0 && !loading()) {
+        <div class="empty-state">No purchase requests (PR) found.</div>
+      } @else {
+        <div
+          class="table-scroll"
+          appAutoRows
+          [autoRowsCurrent]="pageSize()"
+          (autoRows)="onAutoRows($event)"
+          (keydown.enter)="applyFilters()"
+        >
+          <table class="stock-table">
+            <thead>
+              <tr>
+                <th>
+                  <div class="col-head">
+                    <span>PR Number</span>
+                    <input
+                      type="text"
+                      class="col-filter"
+                      placeholder="PR number"
+                      [ngModel]="fPrNumber()"
+                      (ngModelChange)="fPrNumber.set($event)"
+                    />
+                  </div>
+                </th>
+                <th>
+                  <div class="col-head">
+                    <span>Purpose</span>
+                    <input
+                      type="text"
+                      class="col-filter"
+                      placeholder="Purpose"
+                      [ngModel]="fPurpose()"
+                      (ngModelChange)="fPurpose.set($event)"
+                    />
+                  </div>
+                </th>
+                <th>Warehouse</th>
+                <th>
+                  <div class="col-head">
+                    <span>Requester</span>
+                    <input
+                      type="text"
+                      class="col-filter"
+                      placeholder="Requester"
+                      [ngModel]="fRequester()"
+                      (ngModelChange)="fRequester.set($event)"
+                    />
+                  </div>
+                </th>
+                <th>Status</th>
+                <th>Generated PO</th>
+                <th class="num">Est. Value</th>
+                <th>Created At</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track row.id) {
+                <tr
+                  style="cursor:pointer"
+                  [style.background]="selected()?.id === row.id ? '#eff6ff' : null"
+                  (click)="selectRow(row)"
+                >
+                  <td class="mono">{{ row.prNumber }}</td>
+                  <td>
+                    <div>{{ row.purpose }}</div>
+                    <div class="muted small">{{ row.lineCount }} item(s)</div>
+                  </td>
+                  <td class="mono">{{ row.warehouseCode }}</td>
+                  <td>{{ row.requesterFullName }}</td>
+                  <td>
+                    <span
+                      class="badge"
+                      [class.badge--in]="row.status === 'Approved' || row.status === 'ConvertedToPO'"
+                      [class.badge--out]="row.status === 'Submitted'"
+                      [class.badge--short]="row.status === 'Draft' || row.status === 'Rejected'"
+                    >
+                      {{ row.statusLabel }}
+                    </span>
+                  </td>
+                  <td>
+                    @if (row.convertedPurchaseOrderId) {
+                      <a
+                        class="link-code"
+                        [routerLink]="['/purchase-orders', row.convertedPurchaseOrderId]"
+                        (click)="$event.stopPropagation()"
+                      >
+                        {{ row.convertedPoNumber }}
+                      </a>
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  </td>
+                  <td class="num"><strong>{{ row.estimatedAmount | number: '1.0-0' }} ₫</strong></td>
+                  <td class="muted small">{{ row.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <mat-paginator
+          [length]="totalCount()"
+          [pageIndex]="page() - 1"
+          [pageSize]="pageSize()"
+          hidePageSize
+          showFirstLastButtons
+          (page)="onPageChange($event)"
+        />
+      }
+    </mat-card-content>
+  </mat-card>
+
+  <!-- DETAIL PANEL -->
+  <section class="fit-split__detail">
+  @if (selected(); as pr) {
+    <mat-card class="table-card--fit" appearance="outlined">
+      <mat-card-header style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+        <div>
+          <mat-card-title>{{ pr.prNumber }} — {{ pr.statusLabel }}</mat-card-title>
+          <mat-card-subtitle>
+            Warehouse {{ pr.warehouseCode }} · Created by: {{ pr.requesterFullName }}
+            {{ pr.requiredDate ? ' · Required by ' + (pr.requiredDate | date: 'dd/MM/yyyy') : '' }}
+          </mat-card-subtitle>
+        </div>
+
+        <div class="stock-page__actions">
+          @if (pr.status === 'Draft' && canCreate()) {
+            <button mat-flat-button color="primary" type="button" (click)="submitPr(pr)" [disabled]="working()">
+              <mat-icon>send</mat-icon>
+              Submit PR
+            </button>
+          }
+          @if (pr.status === 'Submitted' && canApprove()) {
+            <button mat-flat-button color="primary" type="button" (click)="approvePr(pr)" [disabled]="working()">
+              <mat-icon>check_circle</mat-icon>
+              Approve PR
+            </button>
+            <button mat-stroked-button color="warn" type="button" (click)="rejectPr(pr)" [disabled]="working()">
+              <mat-icon>cancel</mat-icon>
+              Reject
+            </button>
+          }
+          @if (pr.status === 'Approved' && canApprove()) {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:210px">
+              <mat-label>Default Supplier (for unassigned lines)</mat-label>
+              <mat-select [ngModel]="convertSupplierId()" (ngModelChange)="convertSupplierId.set($event)">
+                <mat-option [value]="null">-- Use line-level supplier --</mat-option>
+                @for (s of suppliers(); track s.id) {
+                  <mat-option [value]="s.id">{{ s.code }} — {{ s.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <button mat-flat-button color="primary" type="button" (click)="convertToPo(pr)" [disabled]="working()">
+              <mat-icon>receipt_long</mat-icon>
+              Convert to PO
+            </button>
+          }
+          @if ((pr.status === 'Draft' || pr.status === 'Submitted') && canCreate()) {
+            <button mat-stroked-button type="button" (click)="cancelPr(pr)" [disabled]="working()">Cancel</button>
+          }
+        </div>
+      </mat-card-header>
+
+      <mat-card-content>
+        @if (pr.rejectionReason) {
+          <p style="color:var(--mms-danger);font-weight:500">Rejection reason: {{ pr.rejectionReason }}</p>
+        }
+
+        <div class="table-scroll">
+          <table class="stock-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Material</th>
+                <th>Suggested Supplier</th>
+                <th class="num">Requested Qty</th>
+                <th class="num">Est. Unit Price</th>
+                <th class="num">Amount</th>
+                <th>Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (l of pr.lines; track l.id) {
+                <tr>
+                  <td>{{ l.lineNumber }}</td>
+                  <td>
+                    <div class="mono">{{ l.materialCode }}</div>
+                    <div class="muted small">{{ l.materialName }} ({{ l.uomCode }})</div>
+                  </td>
+                  <td>{{ l.supplierName ?? 'Unspecified' }}</td>
+                  <td class="num"><strong>{{ l.requestedQuantity | number: '1.0-2' }}</strong></td>
+                  <td class="num">{{ l.estimatedUnitPrice | number: '1.0-0' }} ₫</td>
+                  <td class="num"><strong>{{ l.lineAmount | number: '1.0-0' }} ₫</strong></td>
+                  <td class="muted small">{{ l.note ?? '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  }
+  </section>
+  </div>
+  }
+</div>

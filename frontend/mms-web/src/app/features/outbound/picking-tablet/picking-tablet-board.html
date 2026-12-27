@@ -1,0 +1,253 @@
+<div class="tb">
+  <!-- Đầu màn: chọn phiếu, lật trang, bắt đầu, kết thúc. -->
+  <div class="tb__head">
+    <div class="tb__pickers">
+      <div class="tb__field">
+        <label class="tb__label" for="tb-order">Picking order</label>
+        <div class="tb__select-wrap">
+          <svg class="tb__select-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <path d="M8 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2" />
+            <rect x="8" y="2" width="8" height="4" rx="1" />
+            <path d="M8 11h8M8 15h5" />
+          </svg>
+          <select id="tb-order" class="tb__select" (change)="openRequest($event)">
+            <option value="" [selected]="!chosen()">Choose a picking order…</option>
+            @if (chosen()) {
+              <option [value]="requestId()" selected>
+                {{ board()?.requestNumber ?? '…' }} · {{ board()?.departmentName }} ·
+                {{ board()?.lines?.length ?? 0 }} lines
+              </option>
+            }
+            @for (item of others(); track item.id) {
+              @if (item.id !== requestId()) {
+                <option [value]="item.id">
+                  {{ item.requestNumber }} · {{ item.departmentName }} · {{ item.lineCount }} lines
+                </option>
+              }
+            }
+          </select>
+          <svg class="tb__chevron" width="20" height="20" viewBox="0 0 24 24" fill="none"
+               stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="tb__actions">
+      <button type="button" class="tb__btn" [disabled]="atFirst()" (click)="stepPage(-1)"
+              aria-label="Previous page">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M15 18l-6-6 6-6" />
+        </svg>
+        Back
+      </button>
+
+      <button type="button" class="tb__btn" [disabled]="atLast()" (click)="stepPage(1)"
+              aria-label="Next page">
+        Next
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </button>
+
+      <button type="button" class="tb__btn tb__btn--go"
+              [disabled]="!board() || started() || posted() || busy()"
+              (click)="start()"
+              [attr.aria-label]="started() ? 'Picking already started' : 'Start picking this request'">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M8 5v14l11-7z" />
+        </svg>
+        {{ started() ? 'Started' : 'Start' }}
+      </button>
+
+      <button type="button" class="tb__btn tb__btn--done" [disabled]="!canFinish() || busy()"
+              (click)="finish()"
+              [attr.aria-label]="canFinish()
+                ? 'Finish this request'
+                : 'All parts must be Done before finishing this order'">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12l5 5L20 7" />
+        </svg>
+        {{ finishLabel() }}
+      </button>
+    </div>
+  </div>
+
+  <div class="tb__card">
+    <!-- Dải thông tin: phiếu, trạng thái phiên, lỗi gần nhất, số trang. -->
+    <div class="tb__strip" [class.tb__strip--warn]="!!message()">
+      @if (board(); as open) {
+        <span class="tb__tag">
+          <svg class="tb__tag-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <path d="M20.6 13.4 12 4.8H4.8V12l8.6 8.6a1.7 1.7 0 0 0 2.4 0l4.8-4.8a1.7 1.7 0 0 0 0-2.4Z" />
+            <circle cx="8.4" cy="8.4" r="1.2" fill="currentColor" stroke="none" />
+          </svg>
+          <strong>{{ open.requestNumber }}</strong> · {{ open.departmentName }} · {{ open.purpose }}
+        </span>
+      } @else {
+        <span class="tb__tag">Pick an order from the list above to start.</span>
+      }
+      <span class="tb__spacer"></span>
+      @if (message()) {
+        <span class="tb__msg" role="alert">{{ message() }}</span>
+      }
+      <span class="tb__phase">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.6v.4" />
+        </svg>
+        {{ phase() }}
+      </span>
+      <span class="tb__page">
+        Page {{ page() + 1 }} / {{ pageCount() }}
+        <span class="tb__dots" aria-hidden="true">
+          @for (dot of pageDots(); track $index) {
+            <span class="tb__dot" [class.tb__dot--on]="$index === page()"></span>
+          }
+        </span>
+      </span>
+    </div>
+
+    <!-- Bảng 10 dòng một trang, chia đều chiều cao, không cuộn. -->
+    <div class="tb__table">
+      <div class="tb__row tb__row--head">
+        <span class="tb__cell">Part</span>
+        <span class="tb__cell">Name</span>
+        <span class="tb__cell tb__cell--right">Stock</span>
+        <span class="tb__cell tb__cell--right">Plan qty</span>
+        <span class="tb__cell tb__cell--center">Actual</span>
+        <span class="tb__cell tb__cell--center">Size</span>
+        <span class="tb__cell tb__cell--center">Part Status</span>
+        <span class="tb__cell tb__cell--center">Order Status</span>
+        <span class="tb__cell tb__cell--center">Reason</span>
+      </div>
+
+      @for (row of rows(); track row.line.issueRequestDetailId) {
+        <div
+          class="tb__row"
+          [class.tb__row--done]="row.statusKind === 'done'"
+          [class.tb__row--settled]="row.statusKind === 'short'"
+        >
+          <span class="tb__cell"><span class="tb__part">{{ row.line.materialCode }}</span></span>
+          <span class="tb__cell"><span class="tb__name">{{ row.line.materialName }}</span></span>
+          <span class="tb__cell tb__cell--right tb__stock" [class.tb__stock--low]="row.lowStock">
+            <strong>{{ row.line.availableStock }}</strong>&nbsp;{{ row.line.uomCode }}
+          </span>
+          <span class="tb__cell tb__cell--right tb__qty">{{ row.line.requestedQuantity }}</span>
+
+          <span class="tb__cell tb__actual">
+            <button type="button" class="tb__step" [disabled]="!row.canEdit" (click)="step(row, -1)"
+                    aria-label="Decrease actual">&minus;</button>
+            <button
+              type="button"
+              class="tb__value"
+              [class.tb__value--full]="row.line.isComplete"
+              [class.tb__value--empty]="row.line.scannedQuantity === 0"
+              [disabled]="!row.canEdit"
+              (click)="openPad(row)"
+              [attr.aria-label]="row.canEdit
+                ? 'Actual ' + row.line.scannedQuantity + ' ' + row.line.uomCode + ' for ' + row.line.materialCode + '. Opens the keypad.'
+                : 'Actual for ' + row.line.materialCode + '. The board is locked.'"
+            >
+              {{ row.line.scannedQuantity }}
+            </button>
+            <button type="button" class="tb__step" [disabled]="!row.canEdit" (click)="step(row, 1)"
+                    aria-label="Increase actual">+</button>
+          </span>
+
+          <span class="tb__cell tb__cell--center tb__size">
+            {{ row.line.masterMaterialSize || '—' }}
+          </span>
+
+          <span class="tb__cell tb__cell--center">
+            <button
+              type="button"
+              class="tb__chip"
+              [class.tb__chip--doing]="row.statusKind === 'doing'"
+              [class.tb__chip--done]="row.statusKind === 'done'"
+              [class.tb__chip--short]="row.statusKind === 'short'"
+              [disabled]="!row.canEdit || row.line.isComplete"
+              title="Click to pick full planned quantity"
+              (click)="fillLine(row)"
+              [attr.aria-label]="row.canEdit && !row.line.isComplete
+                ? row.line.materialCode + ' is ' + row.status + '. Tap to take the full planned quantity.'
+                : row.line.materialCode + ' is ' + row.status"
+            >
+              {{ row.status }}
+            </button>
+          </span>
+
+          <span class="tb__cell tb__cell--center">
+            <span
+              class="tb__order-status"
+              [class.tb__order-status--doing]="orderStatusKind() === 'doing'"
+              [class.tb__order-status--done]="orderStatusKind() === 'done'"
+            >
+              {{ orderStatus() }}
+            </span>
+          </span>
+
+          <span class="tb__cell tb__cell--center">
+            <app-shortage-reason-select
+              class="tb__reason"
+              scope="Picking"
+              [value]="row.line.isComplete ? null : row.line.shortageReasonId"
+              [disabled]="!row.canReason"
+              [label]="'Shortage reason for ' + row.line.materialCode"
+              (changed)="setReason(row.line, $event)"
+            />
+          </span>
+        </div>
+      }
+
+      @for (blank of blanks(); track $index) {
+        <div class="tb__row" aria-hidden="true">
+          <span class="tb__cell"></span><span class="tb__cell"></span><span class="tb__cell"></span>
+          <span class="tb__cell"></span><span class="tb__cell"></span><span class="tb__cell"></span>
+          <span class="tb__cell"></span><span class="tb__cell"></span><span class="tb__cell"></span>
+        </div>
+      }
+    </div>
+
+    <!-- Chân màn: tổng kết, tiền hoàn, lối ra. -->
+    <div class="tb__foot">
+      <span class="tb__stat"><strong>{{ board()?.lines?.length ?? 0 }}</strong> lines</span>
+      <span class="tb__stat"><strong>{{ doneCount() }}</strong> done</span>
+      <span class="tb__stat">
+        <strong>{{ settledCount() }}</strong> / {{ shortCount() }} short settled
+      </span>
+      <span class="tb__stat">
+        Refund: <strong>{{ (board()?.refundAmount ?? 0) | number: '1.0-0' }} ₫</strong>
+      </span>
+      <span class="tb__spacer"></span>
+      <span class="tb__hint">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.6v.4" />
+        </svg>
+        <span>Short lines need a reason. Finish refunds the gap to the budget.</span>
+      </span>
+      <button type="button" class="tb__link" (click)="signOut()">Sign out</button>
+    </div>
+  </div>
+
+  @if (padFor(); as line) {
+    <app-tablet-keypad
+      [part]="line.materialCode"
+      [name]="line.materialName"
+      [unit]="line.uomCode"
+      [value]="line.scannedQuantity"
+      [max]="padLimit()"
+      [limitLabel]="padLimitLabel()"
+      (accepted)="acceptPad($event)"
+      (dismissed)="closePad()"
+    />
+  }
+</div>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="..\..\src\Services\Identity\MMS.Identity.Api\MMS.Identity.Api.csproj" />
+    <ProjectReference Include="..\..\src\Services\MasterData\MMS.MasterData.Api\MMS.MasterData.Api.csproj" />
+    <ProjectReference Include="..\..\src\Services\Requisition\MMS.Requisition.Api\MMS.Requisition.Api.csproj" />
+    <ProjectReference Include="..\..\src\Services\Warehouse\MMS.Warehouse.Api\MMS.Warehouse.Api.csproj" />
+    <ProjectReference Include="..\..\src\Services\Procurement\MMS.Procurement.Api\MMS.Procurement.Api.csproj" />
+  </ItemGroup>
+</Project>

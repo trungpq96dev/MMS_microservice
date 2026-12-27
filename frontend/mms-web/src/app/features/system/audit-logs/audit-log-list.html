@@ -1,0 +1,136 @@
+<div class="page page--fit">
+  <div class="page__header">
+    <div>
+      <h1 class="page__title">Audit Logs</h1>
+      <p class="page__subtitle">
+        All entries are recorded automatically within the same server transaction. IP addresses are
+        captured server-side and sensitive fields are masked.
+      </p>
+    </div>
+  </div>
+
+  <app-filter-bar [loading]="loading()" (search)="applyFilters()" (reset)="resetFilters()" (refresh)="load()" [showRefresh]="false">
+    <select class="fb-select" title="Entity" [ngModel]="entityType()" (ngModelChange)="entityType.set($event)">
+      <option [ngValue]="null">All entities</option>
+      @for (option of entityOptions; track option) {
+        <option [ngValue]="option">{{ entityLabel(option) }}</option>
+      }
+    </select>
+    <select class="fb-select" title="Action" [ngModel]="action()" (ngModelChange)="action.set($event)">
+      <option [ngValue]="null">All actions</option>
+      @for (option of actionOptions; track option) {
+        <option [ngValue]="option">{{ actionLabel(option) }}</option>
+      }
+    </select>
+  </app-filter-bar>
+
+  <mat-card class="table-card table-card--fit" appearance="outlined">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div class="table-scroll table-scroll--fit" appAutoRows [autoRowsCurrent]="pageSize" (autoRows)="onAutoRows($event)">
+      <table mat-table [dataSource]="rows()" multiTemplateDataRows>
+        <ng-container matColumnDef="createdAt">
+          <th mat-header-cell *matHeaderCellDef>Timestamp</th>
+          <td mat-cell *matCellDef="let row" class="nowrap">
+            {{ row.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="userName">
+          <th mat-header-cell *matHeaderCellDef>User</th>
+          <td mat-cell *matCellDef="let row">{{ row.userName ?? '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="action">
+          <th mat-header-cell *matHeaderCellDef>Action</th>
+          <td mat-cell *matCellDef="let row">
+            <span class="flag" [class.flag--danger]="isSecurityEvent(row.action)" [class.flag--on]="!isSecurityEvent(row.action)">
+              {{ actionLabel(row.action) }}
+            </span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="entity">
+          <th mat-header-cell *matHeaderCellDef>Entity</th>
+          <td mat-cell *matCellDef="let row">
+            {{ entityLabel(row.entityType) }}
+            @if (row.entityId) {
+              <span class="muted"> #{{ row.entityId }}</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="context">
+          <th mat-header-cell *matHeaderCellDef>Context</th>
+          <td mat-cell *matCellDef="let row" class="muted small">
+            <div>{{ row.description ?? '—' }}</div>
+            <div>{{ row.ipAddress }} · {{ row.deviceId }}</div>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="expand">
+          <th mat-header-cell *matHeaderCellDef aria-label="Details"></th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.oldValue || row.newValue) {
+              <button
+                mat-icon-button
+                (click)="toggleExpand(row)"
+                [matTooltip]="expandedId() === row.id ? 'Collapse' : 'View changed data'"
+              >
+                <mat-icon>{{ expandedId() === row.id ? 'expand_less' : 'expand_more' }}</mat-icon>
+              </button>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="detail">
+          <td mat-cell *matCellDef="let row" [attr.colspan]="displayedColumns.length" class="detail-cell">
+            @if (expandedId() === row.id) {
+              <div class="detail">
+                <div class="detail__pane">
+                  <div class="detail__title">Previous Value</div>
+                  <pre>{{ prettyJson(row.oldValue) }}</pre>
+                </div>
+                <div class="detail__pane">
+                  <div class="detail__title">New Value</div>
+                  <pre>{{ prettyJson(row.newValue) }}</pre>
+                </div>
+              </div>
+              @if (row.correlationId) {
+                <div class="detail__correlation muted">Correlation Id: {{ row.correlationId }}</div>
+              }
+            }
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+        <tr
+          mat-row
+          *matRowDef="let row; columns: ['detail']"
+          class="detail-row"
+          [class.detail-row--open]="expandedId() === row.id"
+        ></tr>
+      </table>
+    </div>
+
+    @if (!loading() && rows().length === 0) {
+      <div class="empty-state">
+        <mat-icon>policy</mat-icon>
+        <p>No audit log entries match the current filters.</p>
+      </div>
+    }
+
+    <mat-paginator
+      [length]="totalCount()"
+      [pageIndex]="pageIndex"
+      [pageSize]="pageSize"
+      [pageSizeOptions]="[25, 50, 100]"
+      (page)="onPageChange($event)"
+      showFirstLastButtons
+      hidePageSize
+    />
+  </mat-card>
+</div>

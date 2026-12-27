@@ -1,0 +1,179 @@
+<h2 mat-dialog-title>{{ isEdit ? 'Edit Material' : 'Create Material' }}</h2>
+
+@if (saving()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+<mat-dialog-content>
+  <form [formGroup]="form" class="form-grid">
+    <mat-form-field appearance="outline">
+      <mat-label>Material Code</mat-label>
+      <input matInput formControlName="materialCode" placeholder="MAT-021" />
+      @if (isEdit) {
+        <mat-hint>Material code cannot be changed after creation</mat-hint>
+      }
+      @if (form.controls.materialCode.touched && form.controls.materialCode.invalid) {
+        <mat-error>Required; letters, numbers, and . _ - only</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="form-grid__wide">
+      <mat-label>Material Name</mat-label>
+      <input matInput formControlName="materialName" />
+      @if (form.controls.materialName.touched && form.controls.materialName.invalid) {
+        <mat-error>Material name is required.</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="form-grid__full">
+      <mat-label>Description</mat-label>
+      <textarea matInput formControlName="description" rows="2"></textarea>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Material Category</mat-label>
+      <mat-select formControlName="categoryId">
+        @for (category of categories(); track category.id) {
+          <mat-option [value]="category.id">{{ category.name }}</mat-option>
+        }
+      </mat-select>
+      @if (form.controls.categoryId.touched && form.controls.categoryId.invalid) {
+        <mat-error>Please select a material category.</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Unit of Measure</mat-label>
+      <mat-select formControlName="uomId">
+        @for (unit of units(); track unit.id) {
+          <mat-option [value]="unit.id">{{ unit.code }} — {{ unit.name }}</mat-option>
+        }
+      </mat-select>
+      @if (form.controls.uomId.touched && form.controls.uomId.invalid) {
+        <mat-error>Please select a unit of measure.</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="form-grid__full">
+      <mat-label>Default Supplier</mat-label>
+      <mat-select formControlName="supplierId">
+        <mat-option [value]="null">— None —</mat-option>
+        @for (supplier of suppliers(); track supplier.id) {
+          <mat-option [value]="supplier.id">{{ supplier.code }} — {{ supplier.name }}</mat-option>
+        }
+      </mat-select>
+      <mat-hint>Stores the supplier ID on the material; the master list automatically displays the supplier name</mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Default Warehouse</mat-label>
+      <mat-select formControlName="defaultWarehouseId">
+        <mat-option [value]="null">— None —</mat-option>
+        @for (warehouse of warehouses()?.items ?? []; track warehouse.id) {
+          <mat-option [value]="warehouse.id">{{ warehouse.code }} — {{ warehouse.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Destination Warehouse</mat-label>
+      <mat-select formControlName="destinationWarehouseId">
+        <mat-option [value]="null">— None —</mat-option>
+        @for (warehouse of warehouses()?.items ?? []; track warehouse.id) {
+          <mat-option [value]="warehouse.id">{{ warehouse.code }} — {{ warehouse.name }}</mat-option>
+        }
+      </mat-select>
+      <mat-hint>Paint materials can be routed directly to the Paint Warehouse</mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Default Location / Bin</mat-label>
+      <mat-select formControlName="defaultBinId">
+        <mat-option [value]="null">— None —</mat-option>
+        @for (bin of bins(); track bin.id) {
+          <mat-option [value]="bin.id">{{ bin.code }} — {{ bin.name || 'Storage Bin' }}</mat-option>
+        }
+      </mat-select>
+      <mat-hint>Automatically applied during part receiving</mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Part Expiry / Validity Date</mat-label>
+      <input matInput type="date" formControlName="expiryDate" />
+      <mat-hint>Leave blank for no expiry; expired parts are hidden when creating inbound/outbound requests</mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Material Routing</mat-label>
+      <mat-select formControlName="materialRoutingType">
+        <mat-option value="Normal">Normal — Standard GPS Flow</mat-option>
+        <mat-option value="Paint">Paint — Paint Warehouse</mat-option>
+        <mat-option value="Special">Special — Special Material</mat-option>
+      </mat-select>
+      <mat-hint>Controls Paint vs. GPS routing when creating requests</mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Standard Price (VND)</mat-label>
+      <input matInput type="number" formControlName="standardPrice" min="0" />
+      <mat-hint>Used as the price snapshot when creating outbound requests</mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Master Material Size</mat-label>
+      <input matInput type="number" formControlName="masterMaterialSize" min="0" step="0.0001" />
+      @if (packingSizeInvalid) {
+        <mat-error>When packing is required, master size must be at least 1.</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Min Stock Level</mat-label>
+      <input matInput type="number" formControlName="minStockLevel" min="0" />
+    </mat-form-field>
+
+    <div class="form-grid__full flags">
+      <mat-checkbox formControlName="budgetRequired">
+        Budget Check Required
+        <span class="flags__hint muted">Disable if this material is exempt from budget checks</span>
+      </mat-checkbox>
+
+      <mat-checkbox formControlName="packingRequired">
+        Packing Required
+        <span class="flags__hint muted">Generate package QR codes based on Master Size upon receiving</span>
+      </mat-checkbox>
+
+      <mat-checkbox formControlName="allowSizeRounding">
+        Enforce Size Rounding for Supplier Orders
+        <span class="flags__hint muted">
+          Enabled = requires ordering/receiving in multiples of Master Size for file export &amp; supplier order validation
+        </span>
+      </mat-checkbox>
+
+      <mat-checkbox formControlName="fifoRequired">
+        FIFO Required
+        <span class="flags__hint muted">Enforce picking from the oldest lot first</span>
+      </mat-checkbox>
+    </div>
+
+    @if (isEdit) {
+      <div class="form-grid__full">
+        <mat-slide-toggle formControlName="isActive">Active</mat-slide-toggle>
+      </div>
+    }
+
+    @if (errorMessage(); as message) {
+      <div class="form-grid__full dialog-error" role="alert">
+        <mat-icon>error_outline</mat-icon>
+        <span>{{ message }}</span>
+      </div>
+    }
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()" [disabled]="saving()">Cancel</button>
+  <button mat-flat-button color="primary" type="button" (click)="save()" [disabled]="saving()">
+    {{ saving() ? 'Saving…' : 'Save' }}
+  </button>
+</mat-dialog-actions>

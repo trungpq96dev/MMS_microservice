@@ -1,0 +1,92 @@
+<div class="page page--fit">
+  <div class="page__header">
+    <div>
+      <h1 class="page__title">Departments</h1>
+      <p class="page__subtitle">
+        Budgets and material issue requests are tied to departments; the department manager handles initial approval.
+      </p>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <app-master-excel-toolbar entity="departments" [canImport]="canEdit()" (imported)="load()" />
+      @if (canEdit()) {
+        <button mat-flat-button color="primary" (click)="openDialog(null)">
+          <mat-icon>add</mat-icon>
+          Add Department
+        </button>
+      }
+    </div>
+  </div>
+
+  <mat-card class="table-card table-card--fit" appearance="outlined">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div class="table-scroll table-scroll--fit" appAutoRows [autoRowsCurrent]="pageSize()" (autoRows)="onAutoRows($event)">
+      <table mat-table [dataSource]="pagedRows()">
+        <ng-container matColumnDef="code">
+          <th mat-header-cell *matHeaderCellDef>Code</th>
+          <td mat-cell *matCellDef="let row"><span class="code">{{ row.code }}</span></td>
+        </ng-container>
+
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef>Department Name</th>
+          <td mat-cell *matCellDef="let row">{{ row.name }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="managerUserName">
+          <th mat-header-cell *matHeaderCellDef>Department Manager</th>
+          <td mat-cell *matCellDef="let row">
+            @if (row.managerUserName) {
+              <span class="manager">
+                <mat-icon>badge</mat-icon>
+                {{ row.managerUserName }}
+              </span>
+            } @else {
+              <span class="muted">Unassigned</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <td mat-cell *matCellDef="let row">
+            <span class="flag" [class.flag--on]="row.isActive" [class.flag--off]="!row.isActive">
+              {{ row.isActive ? 'Active' : 'Inactive' }}
+            </span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef aria-label="Actions"></th>
+          <td mat-cell *matCellDef="let row">
+            @if (canEdit()) {
+              <button mat-icon-button (click)="openDialog(row)" matTooltip="Edit department">
+                <mat-icon>edit</mat-icon>
+              </button>
+            }
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+      </table>
+    </div>
+
+    @if (!loading() && rows().length === 0) {
+      <div class="empty-state">
+        <mat-icon>groups</mat-icon>
+        <p>No departments found.</p>
+      </div>
+    }
+    <mat-paginator
+      [length]="rows().length"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      hidePageSize
+      showFirstLastButtons
+      (page)="onPageChange($event)"
+    />
+  </mat-card>
+</div>

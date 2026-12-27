@@ -1,0 +1,194 @@
+<div class="stock-page stock-page--fit">
+  <header class="stock-page__header">
+    <div class="stock-page__lead">
+      <div class="page__badge">
+        <mat-icon>input</mat-icon>
+      </div>
+      <div>
+        <h1 class="stock-page__title">Inbound Stock</h1>
+        <p class="stock-page__subtitle">
+          Daily inbound quantity (In) and end-of-day remaining stock (Stock) by period — shown through today.
+        </p>
+      </div>
+    </div>
+
+    <div class="stock-page__actions">
+      <a mat-stroked-button routerLink="/inbound-requests">
+        <mat-icon>assignment_returned</mat-icon>
+        Inbound Orders
+      </a>
+      @if (canOperateWarehouse()) {
+        <a mat-stroked-button routerLink="/barcode-receiving">
+          <mat-icon>qr_code_scanner</mat-icon>
+          Barcode Receiving
+        </a>
+      }
+      <button mat-stroked-button type="button" (click)="exportCsv()" [disabled]="rows().length === 0">
+        <mat-icon>download</mat-icon>
+        Export CSV
+      </button>
+    </div>
+  </header>
+
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <app-filter-bar [loading]="busy()" (search)="applyFilters()" (reset)="resetFilters()" (refresh)="load()" [showRefresh]="false">
+    <select
+      class="fb-select"
+      title="Period"
+      [ngModel]="periodPreset()"
+      (ngModelChange)="onPresetChange($event)"
+    >
+      <option value="this-month">This Month</option>
+      <option value="last-month">Last Month</option>
+      <option value="last-30">Last 30 Days</option>
+      <option value="custom">Custom Period</option>
+    </select>
+
+    <div class="fb-dates">
+      <mat-icon>calendar_today</mat-icon>
+      <input
+        type="date"
+        title="From date"
+        [ngModel]="fromDate()"
+        (ngModelChange)="onDateInputChange('from', $event)"
+      />
+      <span>–</span>
+      <input
+        type="date"
+        title="To date"
+        [ngModel]="toDate()"
+        (ngModelChange)="onDateInputChange('to', $event)"
+      />
+    </div>
+
+    <select class="fb-select" title="Warehouse" [ngModel]="warehouseId()" (ngModelChange)="warehouseId.set($event)">
+      <option [ngValue]="null">All warehouses</option>
+      @for (w of warehouses(); track w.id) {
+        <option [ngValue]="w.id">{{ w.code }} — {{ w.name }}</option>
+      }
+    </select>
+
+    <select class="fb-select" title="Inbound type" [ngModel]="transactionType()" (ngModelChange)="transactionType.set($event)">
+      <option [ngValue]="null">All types</option>
+      <option [ngValue]="'GoodsReceipt'">Goods Receipt</option>
+    </select>
+
+    <input
+      type="text"
+      class="fb-input"
+      placeholder="Search Part code / name"
+      [ngModel]="fMaterial()"
+      (ngModelChange)="fMaterial.set($event)"
+      (keydown.enter)="applyFilters()"
+    />
+  </app-filter-bar>
+
+  <mat-card class="table-card--fit" appearance="outlined">
+    <mat-card-content>
+      <div class="ib-meta">
+        <span>
+          Period: <strong>{{ matrix()?.fromDate ?? fromDate() }}</strong> → <strong>{{ matrix()?.toDate ?? toDate() }}</strong>
+        </span>
+        <span class="ib-meta__sep">·</span>
+        <span><strong>{{ rows().length }}</strong> items</span>
+        <span class="ib-meta__sep">·</span>
+        <span><strong>{{ dates().length }}</strong> day(s)</span>
+        @if (dates().length === 0 && !busy()) {
+          <span class="ib-meta__note">No inbound/movement dates recorded in this period.</span>
+        }
+      </div>
+
+      @if (rows().length === 0 && !busy()) {
+        <div class="empty-state">No materials match the current filters.</div>
+      } @else {
+        <div class="ib-scroll" (keydown.enter)="applyFilters()">
+          <table class="ib-matrix">
+            <thead>
+              <tr class="ib-head-top">
+                <th rowspan="2" class="ib-pin ib-pin--part">Part</th>
+                <th rowspan="2" class="ib-pin ib-pin--wh">Warehouse</th>
+                <th rowspan="2" class="ib-pin ib-pin--open num">Opening</th>
+                <th rowspan="2" class="ib-pin ib-pin--total ib-pin--edge num">Total In</th>
+
+                @if (dates().length === 0) {
+                  <th rowspan="2" class="num ib-day-group">Current Stock</th>
+                } @else {
+                  @for (d of dates(); track d) {
+                    <th colspan="2" class="ib-day-group" [class.ib-day-group--today]="isToday(d)">
+                      {{ formatDay(d) }}
+                    </th>
+                  }
+                }
+              </tr>
+
+              @if (dates().length > 0) {
+                <tr class="ib-head-sub">
+                  @for (d of dates(); track d) {
+                    <th class="ib-sub ib-sub--in" [class.ib-sub--today]="isToday(d)">In</th>
+                    <th class="ib-sub ib-sub--stock" [class.ib-sub--today]="isToday(d)">Stock</th>
+                  }
+                </tr>
+              }
+            </thead>
+
+            <tbody>
+              @for (row of rows(); track row.materialId + '-' + row.warehouseId) {
+                <tr>
+                  <td class="ib-pin ib-pin--part">
+                    <div class="ib-part-code">{{ row.materialCode }}</div>
+                    <div class="ib-part-name" [title]="row.materialName">
+                      {{ row.materialName }} ({{ row.uomCode }})
+                    </div>
+                  </td>
+
+                  <td class="ib-pin ib-pin--wh">
+                    <div class="mono">{{ row.warehouseCode }}</div>
+                    <div class="ib-wh-name" [title]="row.warehouseName">{{ row.warehouseName }}</div>
+                  </td>
+
+                  <td class="ib-pin ib-pin--open num">
+                    {{ row.openingStock | number: '1.0-2' }}
+                  </td>
+
+                  <td class="ib-pin ib-pin--total ib-pin--edge num">
+                    @if (row.totalIn > 0) {
+                      <span class="ib-in-total">{{ row.totalIn | number: '1.0-2' }}</span>
+                    } @else {
+                      <span class="ib-zero">0</span>
+                    }
+                  </td>
+
+                  @if (dates().length === 0) {
+                    <td class="num ib-cell-stock" [class.ib-cell-stock--low]="row.currentStock <= row.minStock">
+                      {{ row.currentStock | number: '1.0-2' }}
+                    </td>
+                  } @else {
+                    @for (cell of row.days; track cell.date) {
+                      <td class="num ib-cell-in" [class.ib-cell-in--today]="isToday(cell.date)">
+                        @if (cell.inQuantity > 0) {
+                          <span class="ib-in-val">{{ cell.inQuantity | number: '1.0-2' }}</span>
+                        } @else {
+                          <span class="ib-zero">·</span>
+                        }
+                      </td>
+                      <td
+                        class="num ib-cell-stock"
+                        [class.ib-cell-stock--low]="cell.remainingStock <= row.minStock"
+                        [class.ib-cell-stock--today]="isToday(cell.date)"
+                      >
+                        {{ cell.remainingStock | number: '1.0-2' }}
+                      </td>
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </mat-card-content>
+  </mat-card>
+</div>

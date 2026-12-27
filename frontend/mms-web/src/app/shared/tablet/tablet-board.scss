@@ -1,0 +1,747 @@
+/*
+ * Màn tablet: một khung cố định chia sẵn hàng, không cuộn.
+ *
+ * Người dùng đeo găng, đứng ở kệ hàng, nhìn chéo màn hình. Vì vậy vùng bấm vẫn
+ * tối thiểu 38-46px và chữ số to, nhưng khung nhìn dựng theo kiểu thẻ: nền xám
+ * nhạt, thẻ trắng bo góc, chỉ kẻ ngang giữa các dòng. Bỏ lưới kẻ dọc 2px vì nó
+ * làm bảng rối mắt khi nhìn chéo — cái cần nổi là mã hàng, số lượng và trạng
+ * thái, không phải đường kẻ.
+ *
+ * Bảng cố định 10 dòng một trang, chia đều chiều cao khung nhìn và không có
+ * thanh cuộn — lật trang bằng nút Back/Next, vì cuộn bằng ngón tay đeo găng
+ * trên tablet dựng đứng là cách nhanh nhất để lấy nhầm dòng.
+ */
+
+$ink: #0f172a;
+$muted: #64748b;
+$line: #e2e8f0;
+$edge: #cbd5e1;
+$soft: #f1f5f9;
+$blue: #2563eb;
+$ok: #16a34a;
+$danger: #b91c1c;
+$warn: #b45309;
+$card-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+
+.tb {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #eef2f7;
+  color: $ink;
+  font-size: 16px;
+}
+
+/* ------------------------------------------------------------- đầu màn -- */
+
+.tb__head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 10px 14px;
+  background: #fff;
+  border: 1px solid $line;
+  border-radius: 16px;
+  box-shadow: $card-shadow;
+}
+
+.tb__pickers {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tb__field {
+  flex: 1;
+  min-width: 0;
+}
+
+.tb__label {
+  font-size: 11px;
+  font-weight: 700;
+  color: $muted;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  line-height: 13px;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.tb__select-wrap {
+  position: relative;
+}
+
+.tb__select {
+  width: 100%;
+  height: 50px;
+  box-sizing: border-box;
+  padding: 0 38px 0 40px;
+  border: 1px solid $edge;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: $ink;
+  appearance: none;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid $blue;
+    outline-offset: 1px;
+  }
+}
+
+.tb__select-icon {
+  position: absolute;
+  left: 12px;
+  top: 15px;
+  color: $muted;
+  pointer-events: none;
+}
+
+.tb__chevron {
+  position: absolute;
+  right: 11px;
+  top: 15px;
+  pointer-events: none;
+}
+
+/* Nhóm nút: Back/Next lật trang, Start giữ phiếu, Finish chốt. */
+.tb__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 16px;
+  border-left: 1px solid $line;
+}
+
+.tb__btn {
+  height: 50px;
+  min-width: 112px;
+  padding: 0 18px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid $edge;
+  background: #fff;
+  color: #334155;
+  cursor: pointer;
+  box-shadow: 0 1px 1px rgba(15, 23, 42, 0.04);
+
+  &:disabled {
+    border-color: $line;
+    background: #f8fafc;
+    color: #94a3b8;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  &--go {
+    border-color: #1d4ed8;
+    background: $blue;
+    color: #fff;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+  }
+
+  &--done {
+    border-color: #15803d;
+    background: $ok;
+    color: #fff;
+    box-shadow: 0 2px 6px rgba(22, 163, 74, 0.26);
+  }
+
+  &--go:disabled,
+  &--done:disabled {
+    border-color: $line;
+    background: #f1f5f9;
+    color: #94a3b8;
+    box-shadow: none;
+  }
+}
+
+/* -------------------------------------------------- thẻ bảng (dải + bảng) -- */
+
+.tb__card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid $line;
+  border-radius: 16px;
+  box-shadow: $card-shadow;
+  overflow: hidden;
+}
+
+.tb__strip {
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid $line;
+  font-size: 15px;
+  color: $muted;
+
+  &--warn {
+    background: #fef2f2;
+  }
+}
+
+.tb__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: $muted;
+
+  strong {
+    color: $ink;
+    font-size: 16px;
+    font-weight: 800;
+  }
+}
+
+.tb__tag-icon {
+  color: $blue;
+  flex-shrink: 0;
+}
+
+.tb__spacer {
+  flex: 1;
+}
+
+.tb__phase,
+.tb__note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: $soft;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tb__msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #fee2e2;
+  font-weight: 700;
+  color: $danger;
+  font-size: 13px;
+}
+
+.tb__page {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 700;
+  font-size: 13px;
+  color: $ink;
+  white-space: nowrap;
+}
+
+.tb__dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tb__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: $edge;
+
+  &--on {
+    background: $ink;
+  }
+}
+
+/* ------------------------------------------------------------- bảng dòng -- */
+
+.tb__table {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.tb__row {
+  display: grid;
+  grid-template-columns: minmax(104px, 10%) minmax(140px, 16%) minmax(84px, 9%) minmax(70px, 7%) minmax(176px, 17%) minmax(52px, 5%) minmax(98px, 10%) minmax(96px, 10%) minmax(148px, 16%);
+  flex: 1 1 0;
+  min-height: 0;
+  box-sizing: border-box;
+  border-bottom: 1px solid #eff3f8;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &--head {
+    flex: 0 0 44px;
+    height: 44px;
+    background: #f8fafc;
+    border-bottom: 1px solid $line;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: $muted;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  &--done {
+    background: #f4fbf6;
+  }
+
+  &--settled {
+    background: #fffcf2;
+  }
+}
+
+.tb__cell {
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+
+  &--right {
+    justify-content: flex-end;
+  }
+
+  &--center {
+    justify-content: center;
+  }
+}
+
+/* Mã hàng là thứ mắt tìm đầu tiên: cho nó cái nhãn đậm, không phải chữ trơn. */
+.tb__part {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #1e293b;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.tb__name {
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  width: 100%;
+}
+
+.tb__qty {
+  font-weight: 800;
+  font-size: 20px;
+}
+
+.tb__size {
+  color: $muted;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Số tồn to, đơn vị nhỏ và xám: đọc lướt vẫn ra con số. */
+.tb__stock {
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: $muted;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+
+  strong {
+    font-size: 19px;
+    font-weight: 800;
+    color: $ink;
+    letter-spacing: 0;
+  }
+
+  &--low,
+  &--low strong {
+    color: $danger;
+  }
+}
+
+/* ----------------------------------------------------------- ô nhập thực -- */
+
+.tb__actual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.tb__step {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 1px solid $edge;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+
+  &:disabled {
+    border-color: $line;
+    background: #f8fafc;
+    color: #94a3b8;
+    cursor: not-allowed;
+  }
+}
+
+.tb__value {
+  width: 72px;
+  height: 44px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  text-align: center;
+  font: inherit;
+  font-size: 21px;
+  font-weight: 800;
+  border: 1px solid $edge;
+  border-radius: 10px;
+  background: #fff;
+  color: $ink;
+  cursor: pointer;
+
+  &--full {
+    border-color: #86efac;
+    background: #ecfdf3;
+    color: #15803d;
+  }
+
+  &--empty {
+    color: #94a3b8;
+  }
+
+  &:disabled {
+    border-color: $line;
+    background: #f8fafc;
+    color: #94a3b8;
+    cursor: not-allowed;
+  }
+}
+
+/* ------------------------------------------------------------ trạng thái -- */
+
+.tb__chip {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid $line;
+  background: $soft;
+  color: #475569;
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &--doing {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+  }
+
+  &--done {
+    border-color: #bbf7d0;
+    background: #ecfdf3;
+    color: #15803d;
+  }
+
+  &--short {
+    border-color: #fde68a;
+    background: #fffbeb;
+    color: $warn;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.tb__order-status {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: $muted;
+  white-space: nowrap;
+  user-select: none;
+
+  &--doing {
+    color: #1d4ed8;
+  }
+
+  &--done {
+    color: $ok;
+  }
+}
+
+/* ---------------------------------------------------------------- lý do -- */
+
+.tb__reason {
+  width: 100%;
+}
+
+/* Ô lý do là component dùng chung; ở tablet nó phải mềm như phần còn lại. */
+.tb__reason ::ng-deep .srs__input {
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid $edge;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  color: $ink;
+  padding: 0 8px;
+}
+
+.tb__reason ::ng-deep .srs--set .srs__input {
+  border-color: #86efac;
+  background: #ecfdf3;
+  color: #14532d;
+}
+
+/* --------------------------------------------------------------- chân màn -- */
+
+.tb__foot {
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-top: 1px solid $line;
+  background: #fcfdff;
+  font-size: 14px;
+}
+
+.tb__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid $line;
+  background: $soft;
+  color: #475569;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+
+  strong {
+    color: $ink;
+    font-weight: 800;
+  }
+}
+
+.tb__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: $muted;
+  white-space: nowrap;
+  min-width: 0;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+.tb__link {
+  border: 1px solid $line;
+  background: #fff;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: $blue;
+  cursor: pointer;
+  padding: 6px 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ----------------------------------------------------------- bàn phím ảo -- */
+
+.tb__pad-mask {
+  // Cố định theo màn hình: bàn phím là lớp phủ của cả tablet, không phải của
+  // riêng ô nào trong bảng.
+  position: fixed;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(15, 23, 42, 0.28);
+}
+
+.tb__pad {
+  position: fixed;
+  right: 24px;
+  bottom: 72px;
+  width: 336px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid $line;
+  border-radius: 18px;
+  padding: 16px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.28);
+}
+
+.tb__pad-part {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.tb__pad-name {
+  font-size: 13px;
+  color: $muted;
+  margin-top: 2px;
+}
+
+.tb__pad-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid $edge;
+  border-radius: 12px;
+  background: #f8fafc;
+
+  &--bad {
+    border-color: $danger;
+  }
+
+  span:first-child {
+    font-size: 11px;
+    font-weight: 700;
+    color: $muted;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+}
+
+.tb__pad-number {
+  font-size: 30px;
+  font-weight: 800;
+
+  &--bad {
+    color: $danger;
+  }
+}
+
+.tb__pad-unit {
+  font-size: 15px;
+  font-weight: 700;
+  color: $muted;
+}
+
+.tb__pad-note {
+  font-size: 13px;
+  font-weight: 600;
+  color: $muted;
+  margin: 8px 2px 10px;
+
+  &--bad {
+    color: $danger;
+    font-weight: 700;
+  }
+}
+
+.tb__keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tb__key {
+  height: 56px;
+  border-radius: 12px;
+  border: 1px solid $edge;
+  background: #fff;
+  color: $ink;
+  font: inherit;
+  font-size: 23px;
+  font-weight: 800;
+  cursor: pointer;
+
+  &--wipe {
+    background: #fff1f2;
+    color: $danger;
+    border-color: #fecdd3;
+  }
+}
+
+.tb__pad-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tb__pad-btn {
+  height: 52px;
+  border-radius: 12px;
+  border: 1px solid $edge;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+
+  &--ok {
+    border-color: #15803d;
+    background: $ok;
+    color: #fff;
+  }
+
+  &:disabled {
+    border-color: $line;
+    background: #f1f5f9;
+    color: #94a3b8;
+  }
+}

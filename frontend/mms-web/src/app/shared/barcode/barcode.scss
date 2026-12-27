@@ -1,0 +1,322 @@
+/* Màn hình cho máy quét cầm tay: thẻ một vật tư, chữ to, nút to.
+   Người dùng đeo găng và nhìn màn 4-5 inch, nên mọi thứ ở đây đều lớn hơn màn
+   tablet: nhãn nhỏ xám ở trên, con số đậm ở dưới, mỗi hàng một ý. */
+
+.bc {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  gap: 12px;
+  padding: 12px 12px 92px;
+  box-sizing: border-box;
+}
+
+.bc__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--mms-primary-soft);
+  color: var(--mms-primary-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bc__status--warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.bc__status--done {
+  background: #e7f6ec;
+  color: #14532d;
+}
+
+.bc__scan {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--mms-surface);
+  border: 1px solid var(--mms-border);
+}
+
+.bc__scan input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 1.5px solid var(--mms-border-strong);
+  border-radius: 10px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--mms-text);
+  background: var(--mms-surface);
+}
+
+.bc__scan input:focus {
+  outline: none;
+  border-color: var(--mms-primary);
+}
+
+/* ------------------------------------------------------------ thẻ vật tư -- */
+
+.bc__card {
+  background: var(--mms-surface);
+  border: 1px solid var(--mms-border);
+  border-radius: 16px;
+  padding: 4px 16px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
+}
+
+.bc__card--done {
+  border-color: #86efac;
+}
+
+.bc__card--short {
+  border-color: #fcd34d;
+}
+
+.bc__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--mms-border);
+}
+
+.bc__row:last-child {
+  border-bottom: 0;
+}
+
+.bc__row mat-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--mms-primary);
+}
+
+.bc__row--muted mat-icon {
+  color: var(--mms-text-secondary);
+}
+
+.bc__field {
+  flex: 1;
+  min-width: 0;
+}
+
+.bc__label {
+  display: block;
+  font-size: 14px;
+  color: var(--mms-text-secondary);
+  line-height: 1.3;
+}
+
+.bc__value {
+  display: block;
+  margin-top: 2px;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--mms-text);
+  word-break: break-word;
+}
+
+.bc__value--accent {
+  color: var(--mms-primary);
+}
+
+.bc__value--warn {
+  color: #b45309;
+}
+
+.bc__value--ok {
+  color: #15803d;
+}
+
+.bc__value-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bc__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--mms-border-strong);
+  background: var(--mms-surface-subtle);
+  color: var(--mms-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bc__chip mat-icon {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  font-size: 14px;
+  color: inherit;
+}
+
+/* Ô lý do: một nút to mở hộp chọn, không dùng dropdown gốc vì ngón tay đeo
+   găng bấm trúng mục trong danh sách gốc rất khó. */
+.bc__reason {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 6px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--mms-border-strong);
+  background: var(--mms-surface);
+  color: var(--mms-text-secondary);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+}
+
+.bc__reason--set {
+  border-color: #15803d;
+  background: #e7f6ec;
+  color: #14532d;
+  font-weight: 700;
+}
+
+.bc__reason:disabled {
+  opacity: 0.55;
+}
+
+/* ------------------------------------------------------------- thanh nút -- */
+
+.bc__actions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 12px;
+  padding: 12px;
+  background: var(--mms-surface);
+  border-top: 1px solid var(--mms-border);
+  box-shadow: 0 -2px 10px rgb(15 23 42 / 8%);
+  z-index: 5;
+}
+
+.bc__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 56px;
+  border-radius: 12px;
+  border: 1.5px solid var(--mms-border-strong);
+  background: var(--mms-surface);
+  color: var(--mms-text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.bc__btn--primary {
+  border-color: var(--mms-primary);
+  background: var(--mms-primary);
+  color: #fff;
+}
+
+.bc__btn:disabled {
+  opacity: 0.5;
+}
+
+.bc__empty {
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--mms-text-secondary);
+}
+
+/* ------------------------------------------------- danh sách ở bước quét part -- */
+
+/* Bước quét part không phải chỗ đọc chi tiết: nó chỉ trả lời "còn những gì,
+   đã được bao nhiêu". Mỗi dòng một hàng, chạm được để mở ra khi tem hỏng. */
+.bc__line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--mms-border);
+  background: var(--mms-surface);
+  color: var(--mms-text);
+  font: inherit;
+  text-align: left;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
+}
+
+.bc__line--done {
+  border-color: #86efac;
+  background: #f3fbf5;
+}
+
+.bc__line--short {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+
+.bc__line:disabled {
+  opacity: 0.6;
+}
+
+.bc__line-icon {
+  flex-shrink: 0;
+  color: var(--mms-text-secondary);
+}
+
+.bc__line--done .bc__line-icon {
+  color: #15803d;
+}
+
+.bc__line--short .bc__line-icon {
+  color: #b45309;
+}
+
+.bc__line-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.bc__line-code {
+  display: block;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.bc__line-name {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--mms-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bc__line-qty {
+  flex-shrink: 0;
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Màn quét mã đơn không có thanh nút cố định, nên bỏ luôn chỗ chừa cho nó. */
+.bc--plain {
+  padding-bottom: 12px;
+}

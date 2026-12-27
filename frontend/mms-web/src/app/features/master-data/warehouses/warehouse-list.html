@@ -1,0 +1,135 @@
+<div class="page page--fit">
+  <div class="page__header">
+    <div>
+      <h1 class="page__title">Warehouses &amp; Storage Locations</h1>
+      <p class="page__subtitle">
+        Each warehouse contains bin locations used for lot putaway during receiving and guidance during picking.
+      </p>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <app-master-excel-toolbar entity="warehouses" [canImport]="canEdit()" (imported)="load()" />
+      @if (canEdit()) {
+        <button mat-flat-button color="primary" (click)="openWarehouseDialog(null)">
+          <mat-icon>add</mat-icon>
+          Add Warehouse
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <div class="fit-body" appAutoRows [minRows]="1" [autoRowsCurrent]="pagedWarehouses().length" (autoRows)="onAutoRows($event)">
+    <div class="warehouse-grid">
+      @for (warehouse of pagedWarehouses(); track warehouse.id) {
+      <mat-card class="warehouse" appearance="outlined">
+        <mat-card-content>
+          <div class="warehouse__head">
+            <div class="warehouse__icon">
+              <mat-icon>{{ typeInfo(warehouse.warehouseType).icon }}</mat-icon>
+            </div>
+            <div class="warehouse__id">
+              <div class="warehouse__code">{{ warehouse.code }}</div>
+              <div class="warehouse__name">{{ warehouse.name }}</div>
+            </div>
+            <span
+              class="flag"
+              [class.flag--on]="warehouse.isActive"
+              [class.flag--off]="!warehouse.isActive"
+            >
+              {{ warehouse.isActive ? 'Active' : 'Inactive' }}
+            </span>
+            @if (canEdit()) {
+              <button
+                mat-icon-button
+                (click)="openWarehouseDialog(warehouse)"
+                matTooltip="Edit warehouse"
+              >
+                <mat-icon>edit</mat-icon>
+              </button>
+            }
+          </div>
+
+          <div class="warehouse__type" [matTooltip]="typeInfo(warehouse.warehouseType).hint">
+            {{ typeInfo(warehouse.warehouseType).label }}
+          </div>
+
+          @if (warehouse.description) {
+            <p class="warehouse__desc muted">{{ warehouse.description }}</p>
+          }
+
+          <mat-accordion>
+            <mat-expansion-panel (opened)="loadBins(warehouse)">
+              <mat-expansion-panel-header>
+                <mat-panel-title>Storage Locations</mat-panel-title>
+                <mat-panel-description>
+                  @if (binsByWarehouse()[warehouse.id]; as bins) {
+                    {{ bins.length }} bins
+                  }
+                </mat-panel-description>
+              </mat-expansion-panel-header>
+
+              @if (loadingBins() === warehouse.id) {
+                <mat-progress-bar mode="indeterminate" />
+              } @else if (binsByWarehouse()[warehouse.id]; as bins) {
+                @if (bins.length === 0) {
+                  <p class="muted">No bin locations configured for this warehouse yet.</p>
+                } @else {
+                  <ul class="bin-list">
+                    @for (bin of bins; track bin.id) {
+                      <li class="bin">
+                        <span class="bin__code">{{ bin.code }}</span>
+                        <span class="muted">
+                          @if (bin.zoneCode) {
+                            <strong>{{ bin.zoneCode }}</strong>@if (bin.rackCode) { / {{ bin.rackCode }}}@if (bin.shelfLevel) { / {{ bin.shelfLevel }}} ·
+                          }
+                          {{ bin.name }}
+                        </span>
+                        <span
+                          class="flag"
+                          [class.flag--on]="(bin.binPurpose ?? 'Storage') === 'Storage'"
+                          [class.flag--off]="bin.binPurpose === 'NG_Scrap'"
+                        >
+                          {{ bin.binPurpose ?? 'Storage' }}
+                        </span>
+                      </li>
+                    }
+                  </ul>
+                }
+
+                @if (canEdit()) {
+                  <div style="margin-top: 12px;">
+                    <button mat-stroked-button (click)="openBinDialog(warehouse)">
+                      <mat-icon>add_location_alt</mat-icon>
+                      Add Bin Location
+                    </button>
+                  </div>
+                }
+              }
+            </mat-expansion-panel>
+          </mat-accordion>
+        </mat-card-content>
+        </mat-card>
+      }
+    </div>
+
+    @if (!loading() && warehouses().length === 0) {
+      <div class="empty-state">
+        <mat-icon>warehouse</mat-icon>
+        <p>No warehouses found.</p>
+      </div>
+    }
+  </div>
+
+  <mat-paginator
+    [length]="warehouses().length"
+    [pageIndex]="pageIndex()"
+    [pageSize]="pageSize()"
+    hidePageSize
+    showFirstLastButtons
+    (page)="onPageChange($event)"
+  />
+</div>

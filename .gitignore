@@ -1,0 +1,81 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+artifacts/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+.vs/
+*.received.*
+
+## Secrets / local config
+appsettings.Development.local.json
+appsettings.Local.json
+*.pfx
+*.p12
+.env
+.env.*
+!.env.example
+secrets.json
+
+## Angular / Node
+node_modules/
+dist/
+.angular/
+npm-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+*.tsbuildinfo
+
+## Test output
+TestResults/
+coverage/
+*.trx
+*.coverage
+
+## SQL local artifacts
+*.mdf
+*.ldf
+*.bak
+
+## Editors / OS
+.idea/
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+## Demo runtime output
+scripts/output/
+qr-samples/
+logs/
+
+# Trang QR sinh ra tu generate-qr-samples.ps1 (chay lai la co)
+mock-data/qr-samples.html
+
+# Cau hinh moi truong that: khong bao gio len repository
+.env
+.env.local
+.env.*.local
+
+# Added by Phase 3 cleanup
+scratch-xlsx/
+.certs/
+**/logs/
+release/
+
+docker-compose.override.yml
+backups/
+
+# Khoa ky JWT phat trien
+.local/
+
+secrets/

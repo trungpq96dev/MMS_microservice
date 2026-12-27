@@ -1,0 +1,297 @@
+<div class="page">
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  @if (request(); as req) {
+    <div class="page__header">
+      <div>
+        <div class="crumb">
+          <a routerLink="/issue-requests">Material Issue Requests</a>
+          <mat-icon>chevron_right</mat-icon>
+          <span>{{ req.requestNumber }}</span>
+        </div>
+        <h1 class="page__title">
+          {{ req.requestNumber }}
+          <app-status-chip [status]="req.approvalStatus" />
+        </h1>
+        <p class="page__subtitle">{{ req.purpose }}</p>
+      </div>
+
+      @if (req.approvalStatus === 'GPSApproved' && req.fulfillmentStatus !== 'Completed') {
+        <!-- Request QR: thứ nhân viên kho quét để bắt đầu lấy hàng (spec 6.1).
+             Chỉ chứa số yêu cầu — backend tra cứu phần còn lại. -->
+        <app-qr-code [payload]="req.requestNumber" [size]="132" />
+      }
+
+      <div class="actions">
+        <button mat-stroked-button routerLink="/issue-requests">
+          <mat-icon>arrow_back</mat-icon>
+          Back to List
+        </button>
+        @if (canSubmit()) {
+          <button mat-flat-button color="primary" (click)="submit()" [disabled]="busy()">
+            <mat-icon>send</mat-icon>
+            Submit for Approval
+          </button>
+        }
+        @if (canLeaderDecide()) {
+          <button mat-flat-button color="primary" (click)="leaderApprove()" [disabled]="busy()">
+            <mat-icon>check</mat-icon>
+            Leader Approve
+          </button>
+          <button mat-stroked-button (click)="leaderReject()" [disabled]="busy()">
+            <mat-icon>close</mat-icon>
+            Reject
+          </button>
+        }
+        @if (canGpsDecide()) {
+          <button mat-flat-button color="primary" (click)="gpsApprove()" [disabled]="busy()">
+            <mat-icon>check</mat-icon>
+            GPS Approve
+          </button>
+          <button mat-stroked-button (click)="gpsReject()" [disabled]="busy()">
+            <mat-icon>close</mat-icon>
+            Reject
+          </button>
+        }
+        @if (canCancel()) {
+          <button mat-button (click)="cancel()" [disabled]="busy()">Cancel Request</button>
+        }
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="layout__main">
+        <mat-card appearance="outlined" class="section">
+          <mat-card-content>
+            <dl class="info">
+              <div><dt>Requester</dt><dd>{{ req.requesterFullName }}</dd></div>
+              <div><dt>Department</dt><dd>{{ req.departmentName }}</dd></div>
+              <div><dt>Source Warehouse</dt><dd>{{ req.warehouseCode }} — {{ req.warehouseName }}</dd></div>
+              <div><dt>Budget Period</dt><dd>{{ req.budgetPeriodCode }}</dd></div>
+              <div><dt>Cost Center</dt><dd>{{ req.costCenterCode ? (req.costCenterCode + (req.costCenterName ? ' — ' + req.costCenterName : '')) : '—' }}</dd></div>
+              <div><dt>WBS Code</dt><dd>{{ req.wbsCode ? (req.wbsCode + (req.wbsName ? ' — ' + req.wbsName : '')) : '—' }}</dd></div>
+              <div><dt>Created Date</dt><dd>{{ req.requestDate | date: 'dd/MM/yyyy HH:mm' }}</dd></div>
+              <div>
+                <dt>Required Date</dt>
+                <dd>{{ req.requiredDate ? (req.requiredDate | date: 'dd/MM/yyyy') : '—' }}</dd>
+              </div>
+              <div><dt>Fulfillment Status</dt><dd>{{ fulfillmentLabel(req.fulfillmentStatus) }}</dd></div>
+              @if (req.submittedAt) {
+                <div><dt>Submitted At</dt><dd>{{ req.submittedAt | date: 'dd/MM/yyyy HH:mm' }}</dd></div>
+              }
+            </dl>
+
+            @if (req.notes) {
+              <mat-divider />
+              <p class="notes"><strong>Notes:</strong> {{ req.notes }}</p>
+            }
+
+            @if (req.cancelRejectedBecause) {
+              <p class="cancel-declined" role="status">
+                <strong>Cancellation declined by warehouse:</strong> {{ req.cancelRejectedBecause }}
+              </p>
+            }
+            @if (req.closingReason) {
+              <div class="closing" role="note">
+                <mat-icon>info</mat-icon>
+                <span><strong>Closing Reason:</strong> {{ req.closingReason }}</span>
+              </div>
+            }
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card appearance="outlined" class="section table-card">
+          <mat-card-header>
+            <mat-card-title>Material Lines</mat-card-title>
+          </mat-card-header>
+
+          <div class="table-scroll">
+            <table mat-table [dataSource]="req.lines">
+              <ng-container matColumnDef="lineNumber">
+                <th mat-header-cell *matHeaderCellDef class="numeric">#</th>
+                <td mat-cell *matCellDef="let line" class="numeric muted">{{ line.lineNumber }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="material">
+                <th mat-header-cell *matHeaderCellDef>Material</th>
+                <td mat-cell *matCellDef="let line">
+                  <div class="code">{{ line.materialCode }}</div>
+                  <div class="muted small">{{ line.materialName }}</div>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="quantity">
+                <th mat-header-cell *matHeaderCellDef class="numeric">Quantity</th>
+                <td mat-cell *matCellDef="let line" class="numeric">
+                  {{ line.requestedQuantity | number: '1.0-4' }} {{ line.uomCode }}
+                  @if (line.issuedQuantity > 0) {
+                    <div class="muted small">issued {{ line.issuedQuantity | number: '1.0-4' }}</div>
+                  }
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="unitPrice">
+                <th mat-header-cell *matHeaderCellDef class="numeric">Unit Price</th>
+                <td mat-cell *matCellDef="let line" class="numeric">
+                  {{ line.unitPrice | number: '1.0-0' }}
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="totalAmount">
+                <th mat-header-cell *matHeaderCellDef class="numeric">Amount</th>
+                <td mat-cell *matCellDef="let line" class="numeric strong">
+                  {{ line.totalAmount | number: '1.0-0' }}
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="wbs">
+                <th mat-header-cell *matHeaderCellDef>WBS</th>
+                <td mat-cell *matCellDef="let line">
+                  @if (line.budgetRequired) {
+                    <span class="code">{{ req.wbsCode || '—' }}</span>
+                  } @else {
+                    <span class="muted">Exempt</span>
+                  }
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="costCenter">
+                <th mat-header-cell *matHeaderCellDef>Cost Center</th>
+                <td mat-cell *matCellDef="let line">
+                  <span class="code">{{ req.costCenterCode || '—' }}</span>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="flags">
+                <th mat-header-cell *matHeaderCellDef>Flags</th>
+                <td mat-cell *matCellDef="let line">
+                  <div class="flag-group">
+                    <span
+                      class="flag"
+                      [class.flag--on]="line.budgetRequired"
+                      [class.flag--off]="!line.budgetRequired"
+                      [matTooltip]="line.budgetRequired ? 'Subject to budget check' : 'Exempt from budget check'"
+                    >Budget</span>
+                    @if (line.packingRequired) {
+                      <span class="flag flag--on" matTooltip="Package-based picking required">Packing</span>
+                    }
+                    @if (line.fifoRequired) {
+                      <span class="flag flag--on" matTooltip="Oldest lot (FIFO) enforced">FIFO</span>
+                    }
+                  </div>
+                </td>
+              </ng-container>
+
+              <tr mat-header-row *matHeaderRowDef="lineColumns"></tr>
+              <tr mat-row *matRowDef="let line; columns: lineColumns"></tr>
+            </table>
+          </div>
+        </mat-card>
+
+        <mat-card appearance="outlined" class="section">
+          <mat-card-header>
+            <mat-card-title>Approval History</mat-card-title>
+            <mat-card-subtitle>Previous decisions are preserved and never overwritten</mat-card-subtitle>
+          </mat-card-header>
+
+          <mat-card-content>
+            @if (req.approvals.length === 0) {
+              <p class="muted">No approval decisions yet.</p>
+            } @else {
+              <ol class="timeline">
+                @for (approval of req.approvals; track approval.id) {
+                  <li class="timeline__item" [class.timeline__item--bad]="approval.decision === 'Rejected'">
+                    <div class="timeline__dot">
+                      <mat-icon>{{ approval.decision === 'Approved' ? 'check' : 'close' }}</mat-icon>
+                    </div>
+                    <div class="timeline__body">
+                      <div class="timeline__title">
+                        {{ approval.approvalLevel }}
+                        {{ approval.decision === 'Approved' ? 'approved' : 'rejected' }}
+                      </div>
+                      <div class="muted small">
+                        {{ approval.approverUserName }} ·
+                        {{ approval.createdAt | date: 'dd/MM/yyyy HH:mm' }}
+                      </div>
+                      @if (approval.comment) {
+                        <div class="timeline__comment">{{ approval.comment }}</div>
+                      }
+                    </div>
+                  </li>
+                }
+              </ol>
+            }
+          </mat-card-content>
+        </mat-card>
+      </div>
+
+      <aside class="layout__side">
+        <mat-card appearance="outlined" class="section">
+          <mat-card-content>
+            <div class="amount">
+              <span class="amount__label muted">Total Request Amount</span>
+              <span class="amount__value">{{ req.totalAmount | number: '1.0-0' }} ₫</span>
+            </div>
+            <div class="amount">
+              <span class="amount__label muted">Budgeted Amount</span>
+              <span class="amount__value amount__value--budget">
+                {{ req.budgetAmount | number: '1.0-0' }} ₫
+              </span>
+            </div>
+            @if (req.totalAmount > req.budgetAmount) {
+              <p class="muted small exempt-note">
+                The difference corresponds to budget-exempt materials and does not incur any budget deduction.
+              </p>
+            }
+          </mat-card-content>
+        </mat-card>
+
+        @if (budgetPreview(); as preview) {
+          <mat-card
+            appearance="outlined"
+            class="section budget"
+            [class.budget--short]="!preview.isSufficient && req.approvalStatus === 'Submitted'"
+          >
+            <mat-card-header>
+              <mat-card-title>{{ preview.departmentName }} Budget</mat-card-title>
+              <mat-card-subtitle>Period {{ preview.budgetPeriodCode }}</mat-card-subtitle>
+            </mat-card-header>
+
+            <mat-card-content>
+              @if (!preview.hasBudgetRecord) {
+                <p class="muted">No budget has been allocated to this department for the current period.</p>
+              } @else {
+                <div class="budget__row">
+                  <span class="muted">Available</span>
+                  <strong>{{ preview.availableAmount | number: '1.0-0' }}</strong>
+                </div>
+                <div class="budget__row">
+                  <span class="muted">Required by Request</span>
+                  <strong>{{ preview.requiredAmount | number: '1.0-0' }}</strong>
+                </div>
+                @if (preview.shortfallAmount > 0) {
+                  <div class="budget__row budget__row--short">
+                    <span>Shortfall</span>
+                    <strong>{{ preview.shortfallAmount | number: '1.0-0' }}</strong>
+                  </div>
+                }
+
+                <p class="muted small budget__note">
+                  @if (req.approvalStatus === 'Submitted') {
+                    Figures are for reference; the backend re-verifies and locks the budget record upon Leader approval.
+                  } @else if (req.approvalStatus === 'LeaderApproved' || req.approvalStatus === 'GPSApproved') {
+                    This request's budget amount is currently reserved and already deducted from the available balance above.
+                  } @else {
+                    This request currently holds no budget reservation.
+                  }
+                </p>
+              }
+            </mat-card-content>
+          </mat-card>
+        }
+      </aside>
+    </div>
+  }
+</div>

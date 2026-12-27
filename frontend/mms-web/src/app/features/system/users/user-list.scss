@@ -1,0 +1,27 @@
+.filter {
+  min-width: 180px;
+}
+
+.filter--search {
+  min-width: 320px;
+  flex: 1 1 320px;
+  max-width: 460px;
+}
+
+.code {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-weight: 600;
+}
+
+.role-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.empty-state mat-icon {
+  font-size: 44px;
+  width: 44px;
+  height: 44px;
+  opacity: 0.5;
+}

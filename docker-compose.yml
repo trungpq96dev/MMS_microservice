@@ -1,0 +1,146 @@
+# Trước lần chạy đầu: tạo .env từ .env.example và khóa JWT bằng scripts/new-jwt-key.ps1
+name: mms-microservices
+
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+
+x-env: &env
+  MMS_Redis__Enabled: 'true'
+  MMS_Redis__ConnectionString: redis:6379
+  MMS_Messaging__Transport: RabbitMq
+  MMS_Messaging__RabbitHost: rabbitmq
+  MMS_Messaging__RabbitUserName: mms
+  MMS_Messaging__RabbitPassword: ${RABBITMQ_PASSWORD:?Đặt RABBITMQ_PASSWORD trong .env}
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Đặt MSSQL_SA_PASSWORD trong .env}
+    ports: ['127.0.0.1:14330:1433']
+    volumes: ['mssql:/var/opt/mssql']
+    healthcheck:
+      test: ['CMD-SHELL', '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1" || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes: ['redis:/data']
+    healthcheck: { test: ['CMD', 'redis-cli', 'ping'], interval: 10s, retries: 10 }
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq # quorum queue gắn với tên node, đổi hostname là mất queue
+    environment:
+      RABBITMQ_DEFAULT_USER: mms
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+    ports: ['127.0.0.1:15673:15672']
+    volumes: ['rabbitmq:/var/lib/rabbitmq']
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    ports: ['127.0.0.1:16686:16686']
+    restart: unless-stopped
+
+  identity:
+    <<: *service
+    build:
+      context: .
+      args: { PROJECT: Services/Identity/MMS.Identity.Api, ASSEMBLY: MMS.Identity.Api }
+    environment:
+      <<: *env
+      MMS_Database__ConnectionString: Server=db;Database=MMS_Identity;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True
+      MMS_Jwt__PrivateKeyPath: /run/secrets/jwt_key
+      MMS_DemoUsers__Enabled: 'true'
+      MMS_DemoUsers__DefaultPassword: ${DEMO_PASSWORD:?Đặt DEMO_PASSWORD trong .env}
+    secrets: [jwt_key]
+
+  masterdata:
+    <<: *service
+    build:
+      context: .
+      args: { PROJECT: Services/MasterData/MMS.MasterData.Api, ASSEMBLY: MMS.MasterData.Api }
+    environment:
+      <<: *env
+      MMS_Database__ConnectionString: Server=db;Database=MMS_MasterData;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True
+      MMS_Jwt__MetadataAddress: http://identity:8080/.well-known/openid-configuration
+
+  requisition:
+    <<: *service
+    build:
+      context: .
+      args: { PROJECT: Services/Requisition/MMS.Requisition.Api, ASSEMBLY: MMS.Requisition.Api }
+    environment:
+      <<: *env
+      MMS_Database__ConnectionString: Server=db;Database=MMS_Requisition;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True
+      MMS_Jwt__MetadataAddress: http://identity:8080/.well-known/openid-configuration
+
+  warehouse:
+    <<: *service
+    build:
+      context: .
+      args: { PROJECT: Services/Warehouse/MMS.Warehouse.Api, ASSEMBLY: MMS.Warehouse.Api }
+    environment:
+      <<: *env
+      MMS_Database__ConnectionString: Server=db;Database=MMS_Warehouse;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True
+      MMS_Jwt__MetadataAddress: http://identity:8080/.well-known/openid-configuration
+
+  procurement:
+    <<: *service
+    build:
+      context: .
+      args: { PROJECT: Services/Procurement/MMS.Procurement.Api, ASSEMBLY: MMS.Procurement.Api }
+    environment:
+      <<: *env
+      MMS_Database__ConnectionString: Server=db;Database=MMS_Procurement;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True
+      MMS_Jwt__MetadataAddress: http://identity:8080/.well-known/openid-configuration
+
+  gateway:
+    build:
+      context: .
+      args: { PROJECT: Gateway/MMS.Gateway, ASSEMBLY: MMS.Gateway }
+    environment:
+      MMS_ReverseProxy__Clusters__identity__Destinations__d1__Address: http://identity:8080/
+      MMS_ReverseProxy__Clusters__masterdata__Destinations__d1__Address: http://masterdata:8080/
+      MMS_ReverseProxy__Clusters__requisition__Destinations__d1__Address: http://requisition:8080/
+      MMS_ReverseProxy__Clusters__warehouse__Destinations__d1__Address: http://warehouse:8080/
+      MMS_ReverseProxy__Clusters__procurement__Destinations__d1__Address: http://procurement:8080/
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    # Không chờ service nào: một service tắt thì phần còn lại vẫn phục vụ.
+    restart: unless-stopped
+
+  web:
+    build: ./frontend/mms-web
+    depends_on:
+      gateway: { condition: service_healthy }
+    ports: ['${WEB_PORT:-8080}:80']
+    restart: unless-stopped
+
+secrets:
+  jwt_key:
+    file: ./secrets/jwt-key.pem
+
+volumes:
+  mssql:
+  redis:
+  rabbitmq:

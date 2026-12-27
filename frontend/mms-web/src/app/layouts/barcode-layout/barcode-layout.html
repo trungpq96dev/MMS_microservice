@@ -1,0 +1,46 @@
+<div class="hh">
+  <header class="hh__bar">
+    <button type="button" class="hh__icon" (click)="back()" aria-label="Back">
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+
+    <span class="hh__title">
+      <mat-icon class="hh__logo">barcode_reader</mat-icon>
+      {{ title() }}
+    </span>
+
+    <button
+      type="button"
+      class="hh__icon"
+      [matMenuTriggerFor]="menu"
+      aria-label="Options"
+    >
+      <mat-icon>settings</mat-icon>
+    </button>
+
+    <mat-menu #menu="matMenu">
+      @if (user(); as u) {
+        <div class="hh__who">
+          <strong>{{ u.fullName }}</strong>
+          <span>{{ u.userName }}</span>
+        </div>
+      }
+      <button mat-menu-item (click)="goPicking()">
+        <mat-icon>outbox</mat-icon>
+        Barcode Picking
+      </button>
+      <button mat-menu-item (click)="goReceiving()">
+        <mat-icon>move_to_inbox</mat-icon>
+        Barcode Receiving
+      </button>
+      <button mat-menu-item (click)="logout()">
+        <mat-icon>logout</mat-icon>
+        Sign out
+      </button>
+    </mat-menu>
+  </header>
+
+  <main class="hh__content">
+    <router-outlet />
+  </main>
+</div>

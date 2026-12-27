@@ -1,0 +1,204 @@
+<div class="page page--fit">
+  <div class="page__header">
+    <div>
+      <h1 class="page__title">User Management</h1>
+      <p class="page__subtitle">
+        Create accounts, assign departments and roles, and manage user login status.
+      </p>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <app-master-excel-toolbar entity="users" [canImport]="true" (imported)="load()" />
+      <button mat-flat-button color="primary" (click)="create()">
+        <mat-icon>person_add</mat-icon>
+        Add User
+      </button>
+    </div>
+  </div>
+
+  <app-filter-bar [loading]="loading()" (search)="applyFilters()" (reset)="resetFilters()" (refresh)="load()">
+    <select class="fb-select" title="Status" [ngModel]="activeFilter()" (ngModelChange)="activeFilter.set($event)">
+      <option [ngValue]="null">All statuses</option>
+      <option [ngValue]="true">Active</option>
+      <option [ngValue]="false">Locked</option>
+    </select>
+  </app-filter-bar>
+
+  <mat-card class="table-card table-card--fit" appearance="outlined">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div class="table-scroll table-scroll--fit" appAutoRows [autoRowsCurrent]="pageSize" (autoRows)="onAutoRows($event)">
+      <table mat-table [dataSource]="rows()" matSort (matSortChange)="onSortChange($event)">
+        <ng-container matColumnDef="userName">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="userName">
+            <div class="col-head">
+              <span>Username</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Username"
+                [ngModel]="fUserName()"
+                (ngModelChange)="fUserName.set($event)"
+                (click)="$event.stopPropagation()"
+                (keydown)="$event.stopPropagation()"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <span class="code">{{ row.userName }}</span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="fullName">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="fullName">
+            <div class="col-head">
+              <span>Full Name</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Full name"
+                [ngModel]="fFullName()"
+                (ngModelChange)="fFullName.set($event)"
+                (click)="$event.stopPropagation()"
+                (keydown)="$event.stopPropagation()"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">{{ row.fullName }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="contact">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="email">
+            <div class="col-head">
+              <span>Email &amp; Phone</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Email or phone"
+                [ngModel]="fContact()"
+                (ngModelChange)="fContact.set($event)"
+                (click)="$event.stopPropagation()"
+                (keydown)="$event.stopPropagation()"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row">
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <span>{{ row.email }}</span>
+              <span class="muted" style="font-size:12px;">{{ row.phoneNumber || 'No phone number' }}</span>
+            </div>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="departmentName">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Department</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Department name"
+                [ngModel]="fDepartment()"
+                (ngModelChange)="fDepartment.set($event)"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row" class="muted">{{ row.departmentName ?? '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="jobTitle">
+          <th mat-header-cell *matHeaderCellDef>
+            <div class="col-head">
+              <span>Job Title</span>
+              <input
+                type="text"
+                class="col-filter"
+                placeholder="Job title"
+                [ngModel]="fJobTitle()"
+                (ngModelChange)="fJobTitle.set($event)"
+                (keydown.enter)="applyFilters()"
+              />
+            </div>
+          </th>
+          <td mat-cell *matCellDef="let row" class="muted">{{ row.jobTitle || '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="roles">
+          <th mat-header-cell *matHeaderCellDef>Roles</th>
+          <td mat-cell *matCellDef="let row">
+            <div class="role-group">
+              @for (code of row.roles; track code) {
+                <span class="flag flag--on">{{ roleLabel(code) }}</span>
+              }
+            </div>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="lastLoginAt">
+          <th mat-header-cell *matHeaderCellDef>Last Sign-In</th>
+          <td mat-cell *matCellDef="let row" class="muted">
+            {{ row.lastLoginAt ? (row.lastLoginAt | date: 'dd/MM/yyyy HH:mm') : 'Never' }}
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <td mat-cell *matCellDef="let row">
+            <span class="flag" [class.flag--on]="row.isActive" [class.flag--danger]="!row.isActive">
+              {{ row.isActive ? 'Active' : 'Locked' }}
+            </span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef aria-label="Actions"></th>
+          <td mat-cell *matCellDef="let row">
+            <button mat-icon-button [matMenuTriggerFor]="rowMenu" aria-label="Actions">
+              <mat-icon>more_vert</mat-icon>
+            </button>
+            <mat-menu #rowMenu="matMenu">
+              <button mat-menu-item (click)="edit(row)">
+                <mat-icon>edit</mat-icon>
+                <span>Edit Details &amp; Roles</span>
+              </button>
+              <button mat-menu-item (click)="resetPassword(row)">
+                <mat-icon>key</mat-icon>
+                <span>Reset Password</span>
+              </button>
+              <button mat-menu-item (click)="toggleActive(row)">
+                <mat-icon>{{ row.isActive ? 'lock' : 'lock_open' }}</mat-icon>
+                <span>{{ row.isActive ? 'Lock Account' : 'Unlock Account' }}</span>
+              </button>
+            </mat-menu>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+      </table>
+    </div>
+
+    @if (!loading() && rows().length === 0) {
+      <div class="empty-state">
+        <mat-icon>manage_accounts</mat-icon>
+        <p>No users found.</p>
+      </div>
+    }
+
+    <mat-paginator
+      [length]="totalCount()"
+      [pageIndex]="pageIndex"
+      [pageSize]="pageSize"
+      [pageSizeOptions]="[10, 20, 50, 100]"
+      (page)="onPageChange($event)"
+      showFirstLastButtons
+      hidePageSize
+    />
+  </mat-card>
+</div>

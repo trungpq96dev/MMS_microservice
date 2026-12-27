@@ -1,0 +1,668 @@
+<div class="inb-page">
+  <!-- PAGE HEADER -->
+  <header class="inb-head">
+    <div>
+      <h1 class="inb-head__title">Inbound Request Management</h1>
+      <p class="inb-head__sub">List of inbound requests in the system</p>
+    </div>
+
+    @if (canCreate()) {
+      <button type="button" class="btn-create" (click)="openCreateDialog()">
+        <mat-icon>add</mat-icon>
+        <span>New Inbound Request</span>
+      </button>
+    }
+  </header>
+
+  <!-- FILTER BAR -->
+  <app-filter-bar [loading]="loading()" (search)="applyFilters()" (reset)="resetFilters()" (refresh)="load()">
+    <div class="fb-search fb-search--req">
+      <mat-icon>search</mat-icon>
+      <input
+        type="text"
+        title="Order number"
+        placeholder="Search Order # (e.g. IN-202612-0010)"
+        [ngModel]="fRequestNumber()"
+        (ngModelChange)="fRequestNumber.set($event)"
+        (keydown.enter)="applyFilters()"
+      />
+    </div>
+
+    <div class="fb-search fb-search--req">
+      <mat-icon>inventory_2</mat-icon>
+      <input
+        type="text"
+        title="Part code or name"
+        placeholder="Search Part code / name"
+        [ngModel]="fMaterial()"
+        (ngModelChange)="fMaterial.set($event)"
+        (keydown.enter)="applyFilters()"
+      />
+    </div>
+
+    <select class="fb-select" title="Supplier" [ngModel]="supplierId()" (ngModelChange)="supplierId.set($event)">
+      <option [ngValue]="null">All suppliers</option>
+      @for (s of suppliers(); track s.id) {
+        <option [ngValue]="s.id">{{ s.code }} — {{ s.name }}</option>
+      }
+    </select>
+
+    <select class="fb-select" title="Status" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+      <option [ngValue]="null">All statuses</option>
+      @for (s of statusFilterOptions; track s.value) {
+        <option [ngValue]="s.value">{{ s.label }}</option>
+      }
+    </select>
+
+    <div class="fb-dates">
+      <mat-icon>calendar_today</mat-icon>
+      <input type="date" title="From date" [ngModel]="fromDate()" (ngModelChange)="fromDate.set($event)" />
+      <span>–</span>
+      <input type="date" title="To date" [ngModel]="toDate()" (ngModelChange)="toDate.set($event)" />
+    </div>
+
+    @if (showOnlyMineToggle()) {
+      <button type="button" class="fb-toggle" [class.fb-toggle--on]="onlyMine()" (click)="onlyMine.set(!onlyMine())">
+        <mat-icon>{{ onlyMine() ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+        <span>My requests</span>
+      </button>
+    }
+  </app-filter-bar>
+
+  <!-- TIER 1: HEADER TABLE -->
+  <section class="inb-card">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div
+      class="table-scroll"
+      appAutoRows
+      [minRows]="1"
+      [autoRowsCurrent]="rows().length"
+      (autoRows)="onAutoRows($event)"
+      (keydown.enter)="applyFilters()"
+    >
+      <table class="inb-table">
+        <thead>
+          <tr>
+            <th class="c-stt">#</th>
+            <th>Order #</th>
+            <th>Supplier</th>
+            <th>PO #</th>
+            <th>Expected Date</th>
+            <th>Actual Received</th>
+            <th>Created By</th>
+            <th>Status</th>
+            <th class="c-num">Received / Ordered</th>
+            <th class="c-num">Total Amount</th>
+            <th class="c-act">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.id; let i = $index) {
+            <tr
+              class="inb-row"
+              [class.inb-row--active]="selected()?.id === row.id"
+              (click)="selectRow(row)"
+            >
+              <td class="c-stt">{{ rowIndex(i) }}</td>
+              <td class="c-code">{{ row.requestNumber }}</td>
+              <td>
+                @if (row.supplierName) {
+                  <span class="sup-name">{{ row.supplierName }}</span>
+                  @if (row.supplierCode) {
+                    <span class="sup-code">({{ row.supplierCode }})</span>
+                  }
+                } @else {
+                  <span class="muted">—</span>
+                }
+              </td>
+              <td class="c-code">{{ row.referencePoNumber || '—' }}</td>
+              <td>{{ row.expectedDate ? (row.expectedDate | date: 'dd/MM/yyyy') : '—' }}</td>
+              <td>
+                @if (row.completedAt) {
+                  <span class="rec-done">{{ row.completedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+                } @else if (row.approvalStatus === 'PartiallyReceived') {
+                  <span style="color:#1d4ed8;font-weight:600;">Receiving in batches</span>
+                } @else {
+                  <span class="muted">Not received</span>
+                }
+              </td>
+              <td>
+                <span>{{ row.requesterFullName }}</span>
+                <span class="dept-tag">{{ row.departmentCode }}</span>
+              </td>
+              <td>
+                <span class="st-pill" [class]="badgeClass(row.approvalStatus)">
+                  <span class="st-dot"></span>{{ badgeLabel(row.approvalStatus) }}
+                </span>
+              </td>
+              <td class="c-num">
+                <strong>{{ (row.totalReceivedQuantity ?? 0) | number: '1.0-2' }}</strong>
+                <span class="muted"> / {{ row.totalQuantity | number: '1.0-2' }}</span>
+              </td>
+              <td class="c-num strong">{{ row.totalAmount | number: '1.0-0' }} ₫</td>
+              <td class="c-act" (click)="$event.stopPropagation()">
+                <button type="button" class="btn-view" (click)="selectRow(row)">
+                  <mat-icon>visibility</mat-icon>
+                  <span>View</span>
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (!loading() && rows().length === 0) {
+      <div class="empty-box">
+        <mat-icon>move_to_inbox</mat-icon>
+        <p>No inbound requests match the current filters. Click <strong>+ New Inbound Request</strong> to create one.</p>
+      </div>
+    }
+
+    <div class="inb-pager">
+      <div>{{ rangeLabel() }}</div>
+      <div class="inb-pager__right">
+        <div class="inb-pager__pages">
+          <button type="button" class="pg-btn" [disabled]="page() <= 1" (click)="goPage(page() - 1)">
+            <mat-icon>chevron_left</mat-icon>
+          </button>
+          @for (p of pageNumbers(); track p) {
+            <button type="button" class="pg-btn" [class.pg-btn--cur]="p === page()" (click)="goPage(p)">
+              {{ p }}
+            </button>
+          }
+          <button type="button" class="pg-btn" [disabled]="page() >= totalPages()" (click)="goPage(page() + 1)">
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TIER 2: RICH DETAIL PANEL -->
+  @if (selected(); as d) {
+    <!-- PRINT VOUCHER: chỉ hiện khi in; chọn Print (phiếu tổng) hoặc Print Detail (tem từng kiện) -->
+    <section
+      class="print-voucher"
+      [class.print-voucher--voucher]="printMode() === 'voucher'"
+      [class.print-voucher--detail]="printMode() === 'detail'"
+    >
+      <div class="pv-voucher-body">
+      <header class="pv-head">
+        <div class="pv-head__left">
+          <div class="pv-company">Material Management System</div>
+          <h1 class="pv-title">Inbound Request</h1>
+          <div class="pv-number">{{ d.requestNumber }}</div>
+          <div class="pv-status">Status: {{ badgeLabel(d.approvalStatus) }} · {{ d.inboundTypeLabel }}</div>
+        </div>
+        <div class="pv-head__qr">
+          <app-qr-code [payload]="d.requestNumber" [size]="150" />
+          <div class="pv-qr-hint">Request QR · attach to delivery slip</div>
+        </div>
+      </header>
+
+      <dl class="pv-info">
+        <div><dt>Supplier</dt><dd>{{ d.supplierName || '—' }}{{ d.supplierCode ? ' (' + d.supplierCode + ')' : '' }}</dd></div>
+        <div><dt>Contact</dt><dd>{{ d.supplierContactName || '—' }}{{ d.supplierPhone ? ' · ' + d.supplierPhone : '' }}</dd></div>
+        <div><dt>Supplier email</dt><dd>{{ d.supplierEmail || '—' }}</dd></div>
+        <div><dt>Reference PO</dt><dd>{{ d.referencePoNumber || '—' }}</dd></div>
+        <div><dt>Deliver to</dt><dd>{{ d.warehouseCode }} — {{ d.warehouseName }}{{ d.binCode ? ' · bin ' + d.binCode : '' }}</dd></div>
+        <div><dt>Expected date</dt><dd>{{ d.expectedDate ? (d.expectedDate | date: 'dd/MM/yyyy') : '—' }}</dd></div>
+        <div><dt>Requested by</dt><dd>{{ d.requesterFullName }} ({{ d.departmentCode }})</dd></div>
+        <div><dt>Created</dt><dd>{{ d.createdAt | date: 'dd/MM/yyyy HH:mm' }}</dd></div>
+        <div><dt>Sent to supplier</dt><dd>{{ d.sentAt ? (d.sentAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
+        <div><dt>Received</dt><dd>{{ (d.totalReceivedQuantity ?? 0) | number: '1.0-2' }} / {{ d.totalQuantity | number: '1.0-2' }}</dd></div>
+        <div><dt>Received by</dt><dd>{{ d.receivedByFullName || '—' }}</dd></div>
+        <div><dt>Completed</dt><dd>{{ d.completedAt ? (d.completedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
+        <div class="pv-info__wide"><dt>Purpose</dt><dd>{{ d.purpose }}{{ d.notes ? ' · ' + d.notes : '' }}</dd></div>
+        @if (d.closingReason) {
+          <div class="pv-info__wide"><dt>Cancellation reason</dt><dd>{{ d.closingReason }}</dd></div>
+        }
+      </dl>
+
+      <table class="pv-table">
+        <thead>
+          <tr>
+            <th class="pv-c">#</th>
+            <th>Material code</th>
+            <th>Material name</th>
+            <th class="pv-c">UoM</th>
+            <th>Warehouse / bin</th>
+            <th class="pv-r">Requested</th>
+            <th class="pv-r">Received</th>
+            <th class="pv-r">Remaining</th>
+            <th class="pv-r">Rejected / damaged</th>
+            <th class="pv-r">Unit cost</th>
+            <th class="pv-r">Amount</th>
+            <th class="pv-c">Packages</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (l of d.lines; track l.id; let idx = $index) {
+            <tr>
+              <td class="pv-c">{{ idx + 1 }}</td>
+              <td class="pv-mono">{{ l.materialCode }}</td>
+              <td>{{ l.materialName }}</td>
+              <td class="pv-c">{{ l.uomCode }}</td>
+              <td>{{ l.warehouseCode || d.warehouseCode }}{{ l.binCode ? ' · ' + l.binCode : '' }}</td>
+              <td class="pv-r">{{ l.requestedQuantity | number: '1.0-2' }}</td>
+              <td class="pv-r">{{ l.receivedQuantity | number: '1.0-2' }}</td>
+              <td class="pv-r">{{ lineRemaining(l) | number: '1.0-2' }}</td>
+              <td class="pv-r">{{ ((l.rejectedQuantity ?? 0) + (l.damagedQuantity ?? 0)) | number: '1.0-2' }}</td>
+              <td class="pv-r">{{ l.unitCost | number: '1.0-0' }}</td>
+              <td class="pv-r">{{ l.lineAmount | number: '1.0-0' }}</td>
+              <td class="pv-c">{{ expectedQrCount(l.packingRequired, l.masterMaterialSize, l.requestedQuantity) }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="5" class="pv-r">Total</td>
+            <td class="pv-r pv-strong">{{ d.totalQuantity | number: '1.0-2' }}</td>
+            <td class="pv-r pv-strong">{{ (d.totalReceivedQuantity ?? 0) | number: '1.0-2' }}</td>
+            <td colspan="3" class="pv-r">Total amount (VND)</td>
+            <td class="pv-r pv-strong">{{ d.totalAmount | number: '1.0-0' }}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+
+      @if (detailTimeline().length > 0) {
+        <div class="pv-section-title">Processing history</div>
+        <div class="pv-history">
+          @for (step of detailTimeline(); track $index) {
+            <div class="pv-history__row">
+              <span class="pv-history__title">{{ step.title }}</span>
+              <span class="pv-history__meta">{{ step.at | date: 'dd/MM/yyyy HH:mm' }} · {{ step.by }}</span>
+              @if (step.comment) {
+                <span class="pv-history__note">{{ step.comment }}</span>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <div class="pv-signatures">
+        <div><div class="pv-sign__role">Requested by</div><div class="pv-sign__name">{{ d.requesterFullName }}</div></div>
+        <div><div class="pv-sign__role">Supplier / deliverer</div><div class="pv-sign__name">{{ d.supplierName || '' }}</div></div>
+        <div><div class="pv-sign__role">Warehouse (received by)</div><div class="pv-sign__name">{{ d.receivedByFullName || '' }}</div></div>
+        <div><div class="pv-sign__role">GPS / PM</div><div class="pv-sign__name"></div></div>
+      </div>
+
+      <footer class="pv-foot">Printed {{ printedAt | date: 'dd/MM/yyyy HH:mm' }} · QR codes carry identifiers only; quantities are verified by the server when scanned.</footer>
+      </div>
+
+      @if (labelViews().length > 0) {
+        <section class="pv-labels">
+          <div class="pv-head">
+            <div class="pv-head__left">
+              <div class="pv-company">Material Management System</div>
+              <h1 class="pv-title">Package QR Labels — Inbound Request</h1>
+              <div class="pv-number">{{ d.requestNumber }} · {{ labelViews().length }} cartons</div>
+              <div class="pv-status">
+                @if (d.supplierName) {
+                  Supplier: {{ d.supplierName }} ·
+                }
+                Deliver to: {{ d.warehouseCode }} — {{ d.warehouseName }}{{ d.binCode ? ' · Bin ' + d.binCode : '' }}
+                @if (d.expectedDate) {
+                  · Expected: {{ d.expectedDate | date: 'dd/MM/yyyy' }}
+                }
+              </div>
+            </div>
+            <div class="pv-head__qr">
+              <app-qr-code [payload]="d.requestNumber" [size]="96" [showCaption]="false" />
+              <div class="pv-qr-hint">Document QR</div>
+            </div>
+          </div>
+          <div class="pv-labels__grid">
+            @for (item of labelViews(); track item.id) {
+              <div class="pv-label-card">
+                <div class="pv-label-card__head">
+                  <span class="pv-label-card__pkg">{{ item.packageNumber }}</span>
+                  <span class="pv-label-card__carton">Carton {{ item.cartonIndex }}/{{ item.cartonTotal }}</span>
+                </div>
+                <div class="pv-label-card__body">
+                  <div class="pv-label-card__qr">
+                    <app-qr-code [payload]="item.packageNumber" [size]="96" [showCaption]="false" />
+                  </div>
+                  <div class="pv-label-card__info">
+                    <div class="pv-label-card__part">{{ item.materialCode }}</div>
+                    <div class="pv-label-card__name">{{ item.materialName }}</div>
+                    <div class="pv-label-card__qty">
+                      Qty: {{ item.quantity | number: '1.0-2' }}@if (item.packSize > 0 && item.packSize !== item.quantity) { / {{ item.packSize | number: '1.0-2' }}} {{ item.uomCode }}
+                    </div>
+                    <div class="pv-label-card__meta">Inbound: {{ d.requestNumber }}</div>
+                    @if (d.supplierName) {
+                      <div class="pv-label-card__meta">Supplier: {{ d.supplierName }}</div>
+                    }
+                    <div class="pv-label-card__meta">
+                      Dest: {{ item.warehouseCode }}{{ item.binCode ? ' · Bin ' + item.binCode : '' }}
+                    </div>
+                    @if (d.expectedDate) {
+                      <div class="pv-label-card__meta">Expected: {{ d.expectedDate | date: 'dd/MM/yyyy' }}</div>
+                    }
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+          <footer class="pv-foot">Printed {{ printedAt | date: 'dd/MM/yyyy HH:mm' }} · Attach one label per carton and scan QR upon delivery.</footer>
+        </section>
+      }
+    </section>
+
+    <section class="detail-panel">
+      @if (loadingDetail() || working()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+
+      <div class="detail-head">
+        <div class="detail-head__left">
+          <mat-icon class="detail-head__ico">inventory</mat-icon>
+          <h2>Inbound Request Details: {{ d.requestNumber }}</h2>
+          <span class="st-pill" [class]="badgeClass(d.approvalStatus)">
+            <span class="st-dot"></span>{{ badgeLabel(d.approvalStatus) }}
+          </span>
+        </div>
+
+        <div class="detail-head__right">
+          <div class="tab-pills">
+            <button type="button" class="tab-pill" [class.tab-pill--on]="detailTab() === 'info'" (click)="detailTab.set('info')">
+              Material Lines ({{ d.lines.length }})
+            </button>
+            @if (canReceiveNow(d)) {
+              <button type="button" class="tab-pill tab-pill--recv" [class.tab-pill--on]="detailTab() === 'receive'" (click)="openReceiveMode(d)">
+                <mat-icon>local_shipping</mat-icon>
+                {{ d.approvalStatus === 'PartiallyReceived' ? 'Receive Next Batch' : 'Confirm Receiving' }}
+              </button>
+            }
+          </div>
+          <button type="button" class="detail-close" (click)="closeDetail()" matTooltip="Close">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 1: GENERAL INFO + DETAIL TABLE + TIMELINE -->
+      @if (detailTab() === 'info') {
+        <div class="detail-grid">
+          <!-- Col 2: Material Details Table -->
+          <div class="detail-col detail-col--items">
+            <h3 class="detail-col__title">
+              <mat-icon>format_list_bulleted</mat-icon> Inbound Material Details
+            </h3>
+
+            <div class="sub-table-wrap">
+              <table class="sub-table">
+                <thead>
+                  <tr>
+                    <th class="c-stt">#</th>
+                    <th>Material (Part)</th>
+                    <th>UOM</th>
+                    <th>Warehouse / Location</th>
+                    <th>Packaging / QR</th>
+                    <th class="c-num">Ordered Qty</th>
+                    <th class="c-num">Received</th>
+                    <th class="c-num">Remaining</th>
+                    <th class="c-num">Defective / Rejected</th>
+                    <th class="c-num">Unit Price</th>
+                    <th class="c-num">Amount</th>
+                    <th>FIFO Lot</th>
+                    <th>Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (l of d.lines; track l.id; let idx = $index) {
+                    <tr>
+                      <td class="c-stt">{{ idx + 1 }}</td>
+                      <td>
+                        <div class="sub-mat-name">{{ l.materialName }}</div>
+                        <div class="sub-mat-code">
+                          {{ l.materialCode }}
+                          @if (l.categoryName) { · {{ l.categoryName }} }
+                          @if (l.materialExpiryDate) { · Exp: {{ l.materialExpiryDate | date: 'dd/MM/yyyy' }} }
+                        </div>
+                      </td>
+                      <td>{{ l.uomCode }}</td>
+                      <td>
+                        <span class="loc-pill">
+                          {{ l.warehouseCode || d.warehouseCode }}{{ l.binCode ? ' · ' + l.binCode : '' }}
+                        </span>
+                      </td>
+                      <td class="sub-meta">{{ expectedQrCount(l.packingRequired, l.masterMaterialSize, l.requestedQuantity) }}</td>
+                      <td class="c-num">{{ l.requestedQuantity | number: '1.0-2' }}</td>
+                      <td class="c-num strong" [class.rec-done]="l.receivedQuantity > 0">
+                        {{ l.receivedQuantity | number: '1.0-2' }}
+                      </td>
+                      <td class="c-num">{{ lineRemaining(l) | number: '1.0-2' }}</td>
+                      <td class="c-num">
+                        @let bad = (l.rejectedQuantity ?? 0) + (l.damagedQuantity ?? 0);
+                        @if (bad > 0) {
+                          <span class="bad-qty">{{ bad | number: '1.0-2' }}</span>
+                        } @else {
+                          <span class="muted">0</span>
+                        }
+                      </td>
+                      <td class="c-num">{{ l.unitCost | number: '1.0-0' }} ₫</td>
+                      <td class="c-num strong">{{ l.lineAmount | number: '1.0-0' }} ₫</td>
+                      <td class="c-code">{{ l.lotNumber || '—' }}</td>
+                      <td class="sub-meta">{{ l.note || '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="sub-total">
+              <span>Total Ordered: <strong>{{ d.totalQuantity | number: '1.0-2' }}</strong></span>
+              <span>·</span>
+              <span>Received: <strong class="rec-done">{{ (d.totalReceivedQuantity ?? 0) | number: '1.0-2' }}</strong></span>
+              <span>·</span>
+              <span>Total Amount: <strong class="tot-amt">{{ d.totalAmount | number: '1.0-0' }} ₫</strong></span>
+            </div>
+          </div>
+
+          <!-- Col 3: Processing History Timeline -->
+          <div class="detail-col">
+            <h3 class="detail-col__title">
+              <mat-icon>history</mat-icon> Processing History
+            </h3>
+            <div class="timeline">
+              @for (step of detailTimeline(); track $index) {
+                <div class="tl-item">
+                  <div class="tl-dot" [class]="'tl-dot--' + step.tone">
+                    @if (step.tone !== 'ring') {
+                      <mat-icon>{{ step.tone === 'red' ? 'close' : 'check' }}</mat-icon>
+                    }
+                  </div>
+                  <div>
+                    <div class="tl-title" [class]="'tl-title--' + step.tone">{{ step.title }}</div>
+                    <div class="tl-meta">{{ step.at | date: 'dd/MM/yyyy HH:mm' }} · {{ step.by }}</div>
+                    @if (step.comment) {
+                      <div class="tl-note">{{ step.comment }}</div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- TAB 3: WAREHOUSE RECEIVING CONFIRMATION (PARTIAL / FULL) -->
+      @if (detailTab() === 'receive') {
+        <div class="recv-pane">
+          <div class="sub-table-wrap">
+            <table class="sub-table">
+              <thead>
+                <tr>
+                  <th>Material</th>
+                  <th>Warehouse / Location (Master)</th>
+                  <th class="c-num">Ordered</th>
+                  <th class="c-num">Received</th>
+                  <th class="c-num">Remaining</th>
+                  <th style="width:115px">Accepted Qty</th>
+                  <th style="width:95px">Rejected</th>
+                  <th style="width:95px">Damaged</th>
+                  <th>Discrepancy Reason</th>
+                  <th style="width:190px">Shortage Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (l of d.lines; track l.id) {
+                  @let rem = lineRemaining(l);
+                  @let inp = receiveLines()[l.id];
+                  <tr>
+                    <td>
+                      <div class="sub-mat-name">{{ l.materialName }}</div>
+                      <div class="sub-mat-code">{{ l.materialCode }} · {{ l.uomCode }}</div>
+                    </td>
+                    <td>
+                      <span class="loc-pill">{{ l.warehouseCode || d.warehouseCode }}{{ l.binCode ? ' · ' + l.binCode : '' }}</span>
+                    </td>
+                    <td class="c-num">{{ l.requestedQuantity | number: '1.0-2' }}</td>
+                    <td class="c-num rec-done">{{ l.receivedQuantity | number: '1.0-2' }}</td>
+                    <td class="c-num strong">{{ rem | number: '1.0-2' }}</td>
+                    <td>
+                      <input
+                        type="number"
+                        class="r-in"
+                        min="0"
+                        [max]="rem"
+                        [disabled]="rem <= 0"
+                        [ngModel]="inp?.receivedQuantity ?? rem"
+                        (ngModelChange)="updateReceiveLine(l.id, { receivedQuantity: +$event })"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        class="r-in"
+                        min="0"
+                        [disabled]="rem <= 0"
+                        [ngModel]="inp?.rejectedQuantity ?? 0"
+                        (ngModelChange)="updateReceiveLine(l.id, { rejectedQuantity: +$event })"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        class="r-in"
+                        min="0"
+                        [disabled]="rem <= 0"
+                        [ngModel]="inp?.damagedQuantity ?? 0"
+                        (ngModelChange)="updateReceiveLine(l.id, { damagedQuantity: +$event })"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        class="r-in r-in--txt"
+                        [disabled]="rem <= 0"
+                        placeholder="Reason if damaged / rejected..."
+                        [ngModel]="inp?.discrepancyReason ?? ''"
+                        (ngModelChange)="updateReceiveLine(l.id, { discrepancyReason: $event })"
+                      />
+                    </td>
+                    <td>
+                      <!-- Hàng không về đủ: chọn lý do thì mới đóng được phiếu. -->
+                      <app-shortage-reason-select
+                        scope="Receiving"
+                        [value]="inp?.shortageReasonId ?? l.shortageReasonId ?? null"
+                        [disabled]="rem <= 0"
+                        [label]="'Shortage reason for ' + l.materialCode"
+                        (changed)="updateReceiveLine(l.id, { shortageReasonId: $event })"
+                      />
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="recv-bar">
+            <input
+              type="text"
+              class="r-in r-in--txt"
+              placeholder="Receiving note for this batch..."
+              [ngModel]="receiveNotes()"
+              (ngModelChange)="receiveNotes.set($event)"
+            />
+            <button type="button" class="d-btn d-btn--green" [disabled]="working()" (click)="confirmReceive(d)">
+              <mat-icon>check_circle</mat-icon>
+              <span>Confirm Receiving (Expected → Available)</span>
+            </button>
+            <button
+              type="button"
+              class="d-btn d-btn--amber"
+              [disabled]="working()"
+              (click)="confirmReceive(d, true)"
+            >
+              <mat-icon>report_problem</mat-icon>
+              <span>Receive &amp; Close Short</span>
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- DETAIL FOOTER -->
+      <div class="detail-foot">
+        <div class="detail-note">
+          <div class="detail-note__lbl">
+            <mat-icon>edit_note</mat-icon>
+            <span>Notes</span>
+          </div>
+          <div class="detail-note__txt">
+            {{ d.notes || d.purpose }}
+            @if (d.closingReason) { · Cancellation reason: {{ d.closingReason }} }
+          </div>
+        </div>
+
+        <div class="detail-actions">
+          @if (canSubmit(d)) {
+            <button type="button" class="d-btn d-btn--blue" [disabled]="working()" (click)="submit(d)">
+              <mat-icon>publish</mat-icon> Submit
+            </button>
+          }
+          @if (canSendToSupplier(d)) {
+            <button type="button" class="d-btn d-btn--green" [disabled]="working()" (click)="sendToSupplier(d)">
+              <mat-icon>send</mat-icon> Send to Supplier &amp; Generate QR
+            </button>
+          }
+          @if (canReceiveNow(d) && detailTab() !== 'receive') {
+            <button type="button" class="d-btn d-btn--green" [disabled]="working()" (click)="openReceiveMode(d)">
+              <mat-icon>local_shipping</mat-icon>
+              {{ d.approvalStatus === 'PartiallyReceived' ? 'Receive Next Batch' : 'Confirm Receiving' }}
+            </button>
+          }
+          @if (canCancel(d)) {
+            <button type="button" class="d-btn d-btn--red" [disabled]="working()" (click)="cancelReq(d)">
+              <mat-icon>block</mat-icon> {{ d.approvalStatus === 'PartiallyReceived' ? 'Cancel Remaining' : 'Cancel' }}
+            </button>
+          }
+          <button type="button" class="d-btn" (click)="printVoucher()">
+            <mat-icon>print</mat-icon> Print
+          </button>
+          <button
+            type="button"
+            class="d-btn"
+            [disabled]="labelViews().length === 0"
+            [title]="labelViews().length === 0 ? 'Send to supplier first to generate carton QR labels' : 'Print detailed QR label for each carton'"
+            (click)="printDetail()"
+          >
+            <mat-icon>qr_code_2</mat-icon> Print Detail{{ labelViews().length > 0 ? ' (' + labelViews().length + ')' : '' }}
+          </button>
+          <button type="button" class="d-btn d-btn--excel" (click)="exportDetailCsv(d)">
+            <mat-icon>table_view</mat-icon> Export CSV
+          </button>
+          <button type="button" class="d-btn d-btn--close" (click)="closeDetail()">
+            <mat-icon>close</mat-icon> Close
+          </button>
+        </div>
+      </div>
+    </section>
+  }
+</div>

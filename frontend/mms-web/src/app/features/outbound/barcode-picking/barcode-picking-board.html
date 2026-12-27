@@ -1,0 +1,191 @@
+<div class="bc" [class.bc--plain]="step() === 'order'">
+  @if (step() === 'order') {
+    <!-- Bước 1: phiếu nào. Quét là nhận việc luôn. -->
+    <div class="bc__status">
+      <mat-icon>qr_code_scanner</mat-icon>
+      Scan issue request QR to start
+    </div>
+
+    <app-code-scanner
+      label="Request code"
+      submitLabel="Claim"
+      [allowCamera]="true"
+      [disabled]="busy()"
+      (scanned)="onOrderScanned($event)"
+    />
+  } @else if (board(); as b) {
+    @if (activeLine(); as line) {
+      <!-- Bước 3: đếm cho một vật tư. Quét tiếp chính mã này là cộng tiếp. -->
+      <div class="bc__status">
+        <mat-icon>assignment</mat-icon>
+        {{ b.requestNumber }} · Order: {{ orderStatusLabel() }} · Part: {{ partStatusLabel(line) }}
+      </div>
+
+      <app-code-scanner
+        label="Scan next part code"
+        submitLabel="Add"
+        [allowCamera]="true"
+        [disabled]="busy() || !canScan()"
+        (scanned)="onPartScanned($event)"
+      />
+
+      <div class="bc__status bc__status--warn">
+        <mat-icon>add_circle</mat-icon>
+        Each scan: +{{ stepQuantity() }} {{ line.uomCode }}
+      </div>
+
+      <section
+        class="bc__card"
+        [class.bc__card--done]="line.isComplete"
+        [class.bc__card--short]="!line.isComplete && !!line.shortageReasonId"
+      >
+        <div class="bc__row">
+          <mat-icon>inventory_2</mat-icon>
+          <span class="bc__field">
+            <span class="bc__label">Part</span>
+            <span class="bc__value">{{ line.materialCode }}</span>
+          </span>
+        </div>
+
+        <div class="bc__row">
+          <mat-icon>label</mat-icon>
+          <span class="bc__field">
+            <span class="bc__label">Name</span>
+            <span class="bc__value">{{ line.materialName }}</span>
+          </span>
+        </div>
+
+        <div class="bc__row">
+          <mat-icon>numbers</mat-icon>
+          <span class="bc__field">
+            <span class="bc__label">Qty</span>
+            <span class="bc__value bc__value--accent">{{ line.requestedQuantity }}</span>
+          </span>
+        </div>
+
+        <div class="bc__row bc__row--muted">
+          <mat-icon>warehouse</mat-icon>
+          <span class="bc__field">
+            <span class="bc__label">Remain Stock</span>
+            <span class="bc__value">{{ line.availableStock }}</span>
+          </span>
+        </div>
+
+        <div class="bc__row bc__row--muted">
+          <mat-icon>lock</mat-icon>
+          <span class="bc__field">
+            <span class="bc__label">Qty Actual</span>
+            <span class="bc__value-row">
+              <span
+                class="bc__value"
+                [class.bc__value--ok]="line.isComplete"
+                [class.bc__value--warn]="!line.isComplete && line.scannedQuantity > 0"
+              >{{ line.scannedQuantity }}</span>
+              <span class="bc__chip">
+                <mat-icon>lock</mat-icon>
+                Read-only / Scanned
+              </span>
+            </span>
+          </span>
+        </div>
+
+        <div class="bc__row bc__row--muted">
+          <mat-icon>straighten</mat-icon>
+          <span class="bc__field">
+            <span class="bc__label">Size</span>
+            <span class="bc__value">{{ line.masterMaterialSize }}</span>
+          </span>
+        </div>
+
+        <div class="bc__row bc__row--muted">
+          <mat-icon>assignment_late</mat-icon>
+          <span class="bc__field">
+            <span class="bc__label">Reason</span>
+            <button
+              type="button"
+              class="bc__reason"
+              [class.bc__reason--set]="!!line.shortageReasonId"
+              [disabled]="!canScan() || line.isComplete || busy()"
+              (click)="openReason(line)"
+            >
+              <span>{{ reasonText(line) }}</span>
+              <mat-icon>expand_more</mat-icon>
+            </button>
+          </span>
+        </div>
+      </section>
+    } @else {
+      <!-- Bước 2: part nào. Danh sách chỉ để biết còn gì, việc chính là quét. -->
+      @if (b.transaction) {
+        <div class="bc__status bc__status--done">
+          <mat-icon>check_circle</mat-icon>
+          Issued · {{ b.transaction.transactionNumber }}
+        </div>
+      } @else if (!canScan()) {
+        <div class="bc__status bc__status--warn">
+          <mat-icon>lock</mat-icon>
+          This request is unclaimed or held by another user.
+        </div>
+      } @else {
+        <div class="bc__status" [class.bc__status--done]="allPartsDone()">
+          <mat-icon>assignment</mat-icon>
+          {{ b.requestNumber }} · Order: {{ orderStatusLabel() }} · {{ b.totalScanned }}/{{ b.totalRequested }}
+        </div>
+
+        <app-code-scanner
+          label="Part code"
+          submitLabel="Open part"
+          [allowCamera]="true"
+          [disabled]="busy()"
+          (scanned)="onPartScanned($event)"
+        />
+      }
+
+      @for (line of b.lines; track line.issueRequestDetailId) {
+        <button
+          type="button"
+          class="bc__line"
+          [class.bc__line--done]="line.isComplete"
+          [class.bc__line--short]="!line.isComplete && !!line.shortageReasonId"
+          [disabled]="busy()"
+          (click)="select(line)"
+        >
+          <mat-icon class="bc__line-icon">
+            {{ line.isComplete ? 'check_circle' : (line.shortageReasonId ? 'report' : 'radio_button_unchecked') }}
+          </mat-icon>
+
+          <span class="bc__line-text">
+            <span class="bc__line-code">{{ line.materialCode }}</span>
+            <span class="bc__line-name">{{ line.materialName }}</span>
+          </span>
+
+          <span class="bc__line-qty">{{ partStatusLabel(line) }} · {{ line.scannedQuantity }}/{{ line.requestedQuantity }}</span>
+        </button>
+      } @empty {
+        <p class="bc__empty">This request has no material lines.</p>
+      }
+    }
+  } @else {
+    <p class="bc__empty">Loading request…</p>
+  }
+
+  <!-- Bước quét phiếu chưa có gì để hoàn tất, nên cũng không dựng thanh nút. -->
+  @if (step() === 'part') {
+    <div class="bc__actions">
+      <button type="button" class="bc__btn" [disabled]="busy()" (click)="back()">
+        <mat-icon>arrow_back</mat-icon>
+        {{ activeDetailId() !== null ? 'Back to parts' : 'Release' }}
+      </button>
+
+      <button
+        type="button"
+        class="bc__btn bc__btn--primary"
+        [disabled]="!canFinish()"
+        (click)="finish()"
+      >
+        <mat-icon>check</mat-icon>
+        Finish
+      </button>
+    </div>
+  }
+</div>

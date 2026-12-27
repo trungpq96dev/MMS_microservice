@@ -1,0 +1,138 @@
+<mat-sidenav-container class="layout">
+  <mat-sidenav
+    class="layout__sidenav"
+    [mode]="isHandset() ? 'over' : 'side'"
+    [opened]="sidenavOpened()"
+    [disableClose]="!isHandset()"
+    (openedChange)="sidenavOpened.set($event)"
+  >
+    <div class="brand">
+      <div class="brand__left">
+        <div class="brand__logo">
+          <mat-icon class="brand__icon">precision_manufacturing</mat-icon>
+        </div>
+        <div>
+          <div class="brand__name">MMS</div>
+          <div class="brand__sub">v1.0.0</div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="brand__collapse"
+        (click)="toggleSidenav()"
+        matTooltip="Collapse menu"
+        aria-label="Collapse menu"
+      >
+        <mat-icon>keyboard_double_arrow_left</mat-icon>
+      </button>
+    </div>
+
+    <div class="nav-scroll">
+      <a
+        class="nav-pill nav-pill--top"
+        [routerLink]="overviewItem.route"
+        [class.nav-pill--active]="isActive(overviewItem.route)"
+        (click)="onNavigate()"
+      >
+        <mat-icon class="nav-pill__icon">{{ overviewItem.icon }}</mat-icon>
+        <span class="nav-pill__label">{{ overviewItem.label }}</span>
+      </a>
+
+      @for (group of visibleGroups(); track group.key) {
+        <div class="nav-group">
+          <button
+            type="button"
+            class="nav-group__trigger"
+            [attr.aria-expanded]="isGroupOpen(group.key)"
+            (click)="toggleGroup(group.key)"
+          >
+            <span class="nav-group__lead">
+              <mat-icon class="nav-group__icon">{{ group.icon }}</mat-icon>
+              <span class="nav-group__title">{{ group.title }}</span>
+            </span>
+            <mat-icon
+              class="nav-group__chevron"
+              [class.nav-group__chevron--collapsed]="!isGroupOpen(group.key)"
+            >
+              expand_more
+            </mat-icon>
+          </button>
+
+          @if (isGroupOpen(group.key)) {
+            <div class="nav-group__items">
+              @for (item of group.items; track item.route) {
+                <a
+                  class="nav-pill nav-pill--sub"
+                  [routerLink]="item.route"
+                  [class.nav-pill--active]="isActive(item.route)"
+                  (click)="onNavigate()"
+                >
+                  <mat-icon class="nav-pill__icon">{{ item.icon }}</mat-icon>
+                  <span class="nav-pill__label">{{ item.label }}</span>
+                </a>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="sidenav-footer">
+      <span class="sidenav-footer__item" matTooltip="MMS GPS Warehouse Internal Build">
+        <mat-icon>verified_user</mat-icon>
+        <span>{{ roleLabels() || 'MMS Demo' }}</span>
+      </span>
+    </div>
+  </mat-sidenav>
+
+  <mat-sidenav-content class="layout__main">
+    <mat-toolbar class="topbar">
+      <button
+        mat-icon-button
+        class="topbar__menu-btn"
+        (click)="toggleSidenav()"
+        matTooltip="Toggle menu"
+        aria-label="Toggle menu"
+      >
+        <mat-icon>menu</mat-icon>
+      </button>
+
+      <span class="topbar__title">
+        <span class="topbar__title-full">Material Management System</span>
+        <span class="topbar__title-short">MMS</span>
+      </span>
+      <span class="spacer"></span>
+
+      @if (user(); as currentUser) {
+        <button mat-button [matMenuTriggerFor]="userMenu" class="topbar__user">
+          <span class="avatar">{{ initials() }}</span>
+          <span class="topbar__user-text">
+            <span class="topbar__user-name">{{ currentUser.fullName }}</span>
+            <span class="topbar__user-role">{{ roleLabels() }}</span>
+          </span>
+          <mat-icon class="topbar__caret">expand_more</mat-icon>
+        </button>
+
+        <mat-menu #userMenu="matMenu" xPosition="before">
+          <div class="user-menu__header">
+            <div class="user-menu__name">{{ currentUser.fullName }}</div>
+            <div class="user-menu__detail muted">{{ currentUser.userName }} · {{ currentUser.email }}</div>
+            @if (currentUser.departmentName) {
+              <div class="user-menu__detail muted">Department: {{ currentUser.departmentName }}</div>
+            }
+          </div>
+          <mat-divider />
+          <button mat-menu-item (click)="logout()">
+            <mat-icon>logout</mat-icon>
+            <span>Sign out</span>
+          </button>
+        </mat-menu>
+      }
+    </mat-toolbar>
+
+    <main class="layout__content">
+      <router-outlet />
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>

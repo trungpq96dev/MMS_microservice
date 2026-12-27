@@ -1,0 +1,75 @@
+.filter {
+  min-width: 175px;
+}
+
+.filter--search {
+  min-width: 280px;
+  flex: 1 1 280px;
+  max-width: 440px;
+}
+
+.code {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #1e3a8a;
+  background: #f1f6fe;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.flag-group {
+  display: flex;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.empty-state mat-icon {
+  font-size: 44px;
+  width: 44px;
+  height: 44px;
+  opacity: 0.45;
+  color: var(--mms-primary);
+}
+
+/* ------------------------------------------------------------ in tem part -- */
+/* Kiểu chữ và lưới của tem (.pv-*) nằm ở styles.scss, dùng chung với tem kiện
+   của Purchase Order và Inbound Request. */
+.print-voucher { display: none; }
+
+@media print {
+  :host { height: auto; }
+  .page { height: auto; overflow: visible; display: block; padding: 0; }
+  .page > :not(.print-voucher) { display: none !important; }
+}
+
+/* Tem mã part to hơn tem kiện: dán lên kệ và quét từ xa, không phải dán lên
+   thùng rồi cầm máy kề sát. Chỉ phóng to trong nhánh .pv-labels--parts nên
+   tem kiện của PO và Inbound giữ nguyên. */
+@media print {
+  .pv-labels--parts {
+    .pv-labels__grid { gap: 8mm; }
+
+    .pv-label-card {
+      border: 2px solid #0f172a;
+      padding: 6mm;
+    }
+
+    .pv-label-card__head { padding-bottom: 5px; margin-bottom: 8px; }
+
+    /* Mã part là thứ người ta đọc bằng mắt khi QR bẩn hoặc máy không quét được. */
+    .pv-label-card__pkg { font-size: 17pt; letter-spacing: 1px; }
+    .pv-label-card__carton { font-size: 10pt; }
+
+    .pv-label-card__body { gap: 6mm; align-items: center; }
+    .pv-label-card__name { font-size: 12pt; font-weight: 700; }
+    .pv-label-card__info { font-size: 10pt; }
+    .pv-label-card__meta { font-size: 9pt; }
+
+    /* Trình duyệt hay làm nhạt ảnh cho đỡ tốn mực; QR nhạt thì máy đọc trượt. */
+    .pv-label-card__qr {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
+}

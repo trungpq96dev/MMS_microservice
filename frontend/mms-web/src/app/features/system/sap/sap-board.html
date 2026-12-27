@@ -1,0 +1,708 @@
+<div class="page page--fit">
+  <div class="page__header">
+    <div>
+      <h1 class="page__title">SAP Reconciliation</h1>
+      <p class="page__subtitle">
+        Import data files from SAP, reconcile against the inventory ledger for the same period,
+        and resolve discrepancies before closing the period. MMS figures come directly from the ledger.
+      </p>
+    </div>
+
+    <mat-form-field appearance="outline" class="filter" subscriptSizing="dynamic">
+      <mat-label>Fiscal Period</mat-label>
+      <mat-select [ngModel]="selectedPeriodId()" (ngModelChange)="onPeriodChange($event)">
+        @for (period of periods(); track period.id) {
+          <mat-option [value]="period.id">
+            {{ period.periodCode }} — {{ period.statusLabel }}
+          </mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </div>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  @if (selectedPeriod(); as period) {
+    @if (period.status === 'Closed') {
+      <div class="banner banner--closed">
+        <mat-icon>lock</mat-icon>
+        <span>
+          Period {{ period.periodCode }} was closed
+          @if (period.closedByFullName) {
+            by {{ period.closedByFullName }}
+          }
+          @if (period.closedAt) {
+            on {{ period.closedAt | date: 'dd/MM/yyyy HH:mm' }}
+          }.
+          File imports, adjustments, and inventory transactions are locked for this period.
+        </span>
+      </div>
+    }
+  }
+
+  <mat-tab-group>
+    <!-- ------------------------------------------------------- File Import -- -->
+    <mat-tab label="File Import">
+      <div class="tab-body">
+        @if (canWrite() && selectedPeriod()?.status === 'Open') {
+          <mat-card appearance="outlined" class="upload-card">
+            <h2 class="section-title">Import SAP File for Period {{ selectedPeriod()?.periodCode }}</h2>
+            <p class="muted small">
+              Accepts .xlsx, .csv, and .txt files. The header row must include
+              <code>MaterialCode, QuantityIn, QuantityOut, Amount</code>.
+              Invalid rows are preserved with error details so you can locate them in the source file.
+            </p>
+
+            <div class="upload-row">
+              <button mat-stroked-button type="button" (click)="fileInput.click()">
+                <mat-icon>attach_file</mat-icon>
+                Choose File
+              </button>
+
+              <input
+                #fileInput
+                type="file"
+                hidden
+                accept=".xlsx,.csv,.txt"
+                (change)="onFileSelected($event)"
+              />
+
+              <span class="file-name">{{ pendingFile()?.name ?? 'No file selected' }}</span>
+
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="notes">
+                <mat-label>Notes</mat-label>
+                <input matInput [ngModel]="importNotes()" (ngModelChange)="importNotes.set($event)" />
+              </mat-form-field>
+
+              <button
+                mat-flat-button
+                color="primary"
+                [disabled]="!pendingFile() || loading()"
+                (click)="importFile()"
+              >
+                <mat-icon>upload_file</mat-icon>
+                Import File
+              </button>
+            </div>
+          </mat-card>
+        }
+
+        <mat-card appearance="outlined" class="table-card table-card--fit">
+          <h2 class="section-title">Import Batches for This Period</h2>
+
+          <div
+            class="table-scroll table-scroll--fit"
+            appAutoRows
+            [autoRowsCurrent]="batchPageSize()"
+            (autoRows)="onBatchAutoRows($event)"
+          >
+            <table mat-table [dataSource]="pagedBatches()">
+              <ng-container matColumnDef="batchNumber">
+                <th mat-header-cell *matHeaderCellDef>Batch #</th>
+                <td mat-cell *matCellDef="let batch" class="code">{{ batch.batchNumber }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="fileName">
+                <th mat-header-cell *matHeaderCellDef>File</th>
+                <td mat-cell *matCellDef="let batch">
+                  {{ batch.fileName }}
+                  <div class="small muted">{{ batch.fileFormat }}</div>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="rows">
+                <th mat-header-cell *matHeaderCellDef class="num">Rows</th>
+                <td mat-cell *matCellDef="let batch" class="num">
+                  {{ batch.validRows | number }} / {{ batch.totalRows | number }}
+                  @if (batch.errorRows > 0) {
+                    <div class="small error-text">{{ batch.errorRows | number }} error rows</div>
+                  }
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="status">
+                <th mat-header-cell *matHeaderCellDef>Status</th>
+                <td mat-cell *matCellDef="let batch">{{ batch.statusLabel }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="run">
+                <th mat-header-cell *matHeaderCellDef class="num">Run</th>
+                <td mat-cell *matCellDef="let batch" class="num">
+                  {{ batch.lastRunNumber > 0 ? batch.lastRunNumber : '—' }}
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="importedAt">
+                <th mat-header-cell *matHeaderCellDef>Imported At</th>
+                <td mat-cell *matCellDef="let batch">
+                  {{ batch.importedAt | date: 'dd/MM/yyyy HH:mm' }}
+                  <div class="small muted">{{ batch.importedByFullName }}</div>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="actions">
+                <th mat-header-cell *matHeaderCellDef></th>
+                <td mat-cell *matCellDef="let batch">
+                  @if (selectedBatchId() === batch.id) {
+                    <mat-chip highlighted>Selected</mat-chip>
+                  }
+                </td>
+              </ng-container>
+
+              <tr mat-header-row *matHeaderRowDef="batchColumns"></tr>
+              <tr
+                mat-row
+                *matRowDef="let batch; columns: batchColumns"
+                class="clickable"
+                (click)="selectBatch(batch)"
+              ></tr>
+            </table>
+          </div>
+
+          @if (batches().length === 0) {
+            <p class="empty">No SAP files have been imported for this period yet.</p>
+          }
+
+          <mat-paginator
+            [length]="batches().length"
+            [pageIndex]="batchPageIndex()"
+            [pageSize]="batchPageSize()"
+            hidePageSize
+            showFirstLastButtons
+            (page)="onBatchPage($event)"
+          />
+        </mat-card>
+
+        @if (invalidRows().length > 0) {
+          <mat-card appearance="outlined" class="table-card">
+            <h2 class="section-title">Rejected Rows in {{ selectedBatch()?.batchNumber }}</h2>
+            <p class="muted small">
+              Row numbers correspond to actual line numbers in the original file for easy lookup in Excel.
+            </p>
+
+            <div class="table-scroll">
+              <table mat-table [dataSource]="invalidRows()">
+                <ng-container matColumnDef="rowNumber">
+                  <th mat-header-cell *matHeaderCellDef class="num">Row</th>
+                  <td mat-cell *matCellDef="let row" class="num code">{{ row.rowNumber }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="materialCode">
+                  <th mat-header-cell *matHeaderCellDef>Material Code</th>
+                  <td mat-cell *matCellDef="let row" class="code">{{ row.materialCode || '—' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="errorMessage">
+                  <th mat-header-cell *matHeaderCellDef>Rejection Reason</th>
+                  <td mat-cell *matCellDef="let row" class="error-text">{{ row.errorMessage }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="rawLine">
+                  <th mat-header-cell *matHeaderCellDef>Raw Content</th>
+                  <td mat-cell *matCellDef="let row" class="small muted raw">{{ row.rawLine }}</td>
+                </ng-container>
+
+                <tr mat-header-row *matHeaderRowDef="invalidColumns"></tr>
+                <tr mat-row *matRowDef="let row; columns: invalidColumns"></tr>
+              </table>
+            </div>
+          </mat-card>
+        }
+      </div>
+    </mat-tab>
+
+    <!-- ----------------------------------------------------- Reconciliation -- -->
+    <mat-tab label="Reconciliation">
+      <div class="tab-body">
+        @if (!selectedBatch()) {
+          <p class="empty">Select an import batch in the "File Import" tab first.</p>
+        } @else {
+          <div class="toolbar-row">
+            <span class="batch-label code">{{ selectedBatch()?.batchNumber }}</span>
+
+            @if (canWrite() && selectedPeriod()?.status === 'Open') {
+              <button mat-flat-button color="primary" [disabled]="loading()" (click)="reconcile()">
+                <mat-icon>compare_arrows</mat-icon>
+                {{ summary() ? 'Re-run Reconciliation' : 'Run Reconciliation' }}
+              </button>
+            }
+
+            @if (summary()) {
+              <button mat-stroked-button (click)="exportFile()">
+                <mat-icon>download</mat-icon>
+                Export for SAP
+              </button>
+            }
+          </div>
+
+          @if (summary(); as result) {
+            <div class="stat-row">
+              <mat-card appearance="outlined" class="stat">
+                <span class="stat__label">Run</span>
+                <span class="stat__value">{{ result.runNumber }}</span>
+                <span class="stat__hint">{{ result.runAt | date: 'dd/MM HH:mm' }}</span>
+              </mat-card>
+
+              <mat-card appearance="outlined" class="stat">
+                <span class="stat__label">Matched</span>
+                <span class="stat__value">{{ result.matchedCount }}</span>
+                <span class="stat__hint">of {{ result.totalMaterials }} materials</span>
+              </mat-card>
+
+              <mat-card appearance="outlined" class="stat">
+                <span class="stat__label">Qty Mismatch</span>
+                <span class="stat__value">{{ result.quantityMismatchCount }}</span>
+              </mat-card>
+
+              <mat-card appearance="outlined" class="stat">
+                <span class="stat__label">Price Diff</span>
+                <span class="stat__value">{{ result.priceDifferenceCount }}</span>
+              </mat-card>
+
+              <mat-card appearance="outlined" class="stat">
+                <span class="stat__label">Budget Diff</span>
+                <span class="stat__value">{{ result.budgetDifferenceCount }}</span>
+              </mat-card>
+
+              <mat-card appearance="outlined" class="stat">
+                <span class="stat__label">Missing One Side</span>
+                <span class="stat__value">
+                  {{ result.missingInSapCount + result.missingInMmsCount }}
+                </span>
+                <span class="stat__hint">
+                  SAP {{ result.missingInSapCount }} · MMS {{ result.missingInMmsCount }}
+                </span>
+              </mat-card>
+
+              <mat-card
+                appearance="outlined"
+                class="stat"
+                [class.stat--alert]="result.blockingCount > 0"
+              >
+                <span class="stat__label">Blocking Close</span>
+                <span class="stat__value">{{ result.blockingCount }}</span>
+                <span class="stat__hint">
+                  {{ result.canClosePeriod ? 'Ready to close period' : 'Resolve remaining before closing' }}
+                </span>
+              </mat-card>
+            </div>
+
+            <mat-chip-listbox
+              class="filter-chips"
+              [ngModel]="resultFilter()"
+              (ngModelChange)="resultFilter.set($event)"
+            >
+              @for (option of resultFilters; track option.value) {
+                <mat-chip-option [value]="option.value">{{ option.label }}</mat-chip-option>
+              }
+            </mat-chip-listbox>
+
+            <mat-card appearance="outlined" class="table-card table-card--fit">
+              <div
+                class="table-scroll table-scroll--fit"
+                appAutoRows
+                [autoRowsCurrent]="rowPageSize()"
+                (autoRows)="onRowAutoRows($event)"
+              >
+                <table mat-table [dataSource]="pagedVisibleRows()">
+                  <ng-container matColumnDef="materialCode">
+                    <th mat-header-cell *matHeaderCellDef>Material</th>
+                    <td mat-cell *matCellDef="let row">
+                      <span class="code">{{ row.materialCode }}</span>
+                      <div class="small muted">{{ row.materialName }}</div>
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="mmsQuantity">
+                    <th mat-header-cell *matHeaderCellDef class="num">MMS In / Out</th>
+                    <td mat-cell *matCellDef="let row" class="num">
+                      {{ row.mmsQuantityIn | number: '1.0-2' }} /
+                      {{ row.mmsQuantityOut | number: '1.0-2' }}
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="sapQuantity">
+                    <th mat-header-cell *matHeaderCellDef class="num">SAP In / Out</th>
+                    <td mat-cell *matCellDef="let row" class="num">
+                      {{ row.sapQuantityIn | number: '1.0-2' }} /
+                      {{ row.sapQuantityOut | number: '1.0-2' }}
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="quantityDifference">
+                    <th mat-header-cell *matHeaderCellDef class="num">Qty Diff</th>
+                    <td
+                      mat-cell
+                      *matCellDef="let row"
+                      class="num"
+                      [class.error-text]="row.quantityDifference !== 0"
+                    >
+                      {{ row.quantityDifference | number: '1.0-2' }}
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="mmsAmount">
+                    <th mat-header-cell *matHeaderCellDef class="num">MMS Amount</th>
+                    <td mat-cell *matCellDef="let row" class="num">
+                      {{ row.mmsAmount | number: '1.0-0' }}
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="sapAmount">
+                    <th mat-header-cell *matHeaderCellDef class="num">SAP Amount</th>
+                    <td mat-cell *matCellDef="let row" class="num">
+                      {{ row.sapAmount | number: '1.0-0' }}
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="amountDifference">
+                    <th mat-header-cell *matHeaderCellDef class="num">Amount Diff</th>
+                    <td
+                      mat-cell
+                      *matCellDef="let row"
+                      class="num"
+                      [class.error-text]="!row.withinTolerance"
+                    >
+                      {{ row.amountDifference | number: '1.0-0' }}
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="resultType">
+                    <th mat-header-cell *matHeaderCellDef>Result</th>
+                    <td mat-cell *matCellDef="let row">
+                      {{ row.resultTypeLabel }}
+                      @if (row.isResolved) {
+                        <div class="small muted">adjusted</div>
+                      } @else if (row.withinTolerance && row.resultType !== 'Matched') {
+                        <div class="small muted">within tolerance</div>
+                      }
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="actions">
+                    <th mat-header-cell *matHeaderCellDef></th>
+                    <td mat-cell *matCellDef="let row">
+                      @if (canWrite() && isBlocking(row) && selectedPeriod()?.status === 'Open') {
+                        <button mat-stroked-button (click)="startAdjust(row)">Adjust</button>
+                      }
+                    </td>
+                  </ng-container>
+
+                  <tr mat-header-row *matHeaderRowDef="rowColumns"></tr>
+                  <tr mat-row *matRowDef="let row; columns: rowColumns" [class]="rowClass(row)"></tr>
+                </table>
+              </div>
+
+              @if (visibleRows().length === 0) {
+                <p class="empty">No rows in this category.</p>
+              }
+
+              <mat-paginator
+                [length]="visibleRows().length"
+                [pageIndex]="rowPageIndex()"
+                [pageSize]="rowPageSize()"
+                hidePageSize
+                showFirstLastButtons
+                (page)="onRowPage($event)"
+              />
+            </mat-card>
+          } @else {
+            <p class="empty">No reconciliation run has been executed for this batch yet.</p>
+          }
+        }
+      </div>
+    </mat-tab>
+
+    <!-- ---------------------------------------------------- Adjustments -- -->
+    <mat-tab label="Adjustments">
+      <div class="tab-body">
+        @if (adjustRow(); as row) {
+          <mat-card appearance="outlined" class="adjust-card">
+            <h2 class="section-title">
+              Adjustment for <span class="code">{{ row.materialCode }}</span>
+            </h2>
+            <p class="muted small">
+              {{ row.resultTypeLabel }} · Qty diff {{ row.quantityDifference | number: '1.0-2' }} ·
+              Amount diff {{ row.amountDifference | number: '1.0-0' }}
+            </p>
+
+            <div class="adjust-form">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Adjustment Type</mat-label>
+                <mat-select [ngModel]="adjustType()" (ngModelChange)="adjustType.set($event)">
+                  @for (option of adjustmentTypes; track option.value) {
+                    <mat-option [value]="option.value">{{ option.label }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+
+              @if (adjustType() === 'BudgetTopUp') {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Recipient Department</mat-label>
+                  <mat-select
+                    [ngModel]="adjustDepartmentId()"
+                    (ngModelChange)="adjustDepartmentId.set($event)"
+                  >
+                    @for (department of departments(); track department.id) {
+                      <mat-option [value]="department.id">
+                        {{ department.code }} — {{ department.name }}
+                      </mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Top-Up Amount</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    [ngModel]="adjustAmount()"
+                    (ngModelChange)="adjustAmount.set($event)"
+                  />
+                </mat-form-field>
+              }
+
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="reason">
+                <mat-label>Reason</mat-label>
+                <input matInput [ngModel]="adjustReason()" (ngModelChange)="adjustReason.set($event)" />
+              </mat-form-field>
+            </div>
+
+            <div class="adjust-actions">
+              <button mat-button (click)="cancelAdjust()">Cancel</button>
+              <button
+                mat-flat-button
+                color="primary"
+                [disabled]="!adjustReason().trim() || loading()"
+                (click)="submitAdjust()"
+              >
+                Save Adjustment
+              </button>
+            </div>
+
+            @if (adjustType() === 'BudgetTopUp') {
+              <p class="muted small">
+                Budget top-up posts a real ledger entry in the budget book
+                @if (budgetPeriod(); as period) {
+                  for period {{ period.code }}
+                }, carrying the adjustment number for full two-way traceability.
+              </p>
+            }
+          </mat-card>
+        }
+
+        <mat-card appearance="outlined" class="table-card table-card--fit">
+          <h2 class="section-title">
+            Recorded Adjustments
+            @if (selectedBatch(); as batch) {
+              for {{ batch.batchNumber }}
+            }
+          </h2>
+
+          <div
+            class="table-scroll table-scroll--fit"
+            appAutoRows
+            [autoRowsCurrent]="adjustPageSize()"
+            (autoRows)="onAdjustAutoRows($event)"
+          >
+            <table mat-table [dataSource]="pagedAdjustments()">
+              <ng-container matColumnDef="adjustmentNumber">
+                <th mat-header-cell *matHeaderCellDef>Adjustment #</th>
+                <td mat-cell *matCellDef="let row" class="code">{{ row.adjustmentNumber }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="materialCode">
+                <th mat-header-cell *matHeaderCellDef>Material</th>
+                <td mat-cell *matCellDef="let row">
+                  <span class="code">{{ row.materialCode }}</span>
+                  <div class="small muted">{{ row.materialName }}</div>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="adjustmentType">
+                <th mat-header-cell *matHeaderCellDef>Type</th>
+                <td mat-cell *matCellDef="let row">
+                  {{ row.adjustmentTypeLabel }}
+                  @if (row.departmentCode) {
+                    <div class="small muted">{{ row.departmentCode }}</div>
+                  }
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="amount">
+                <th mat-header-cell *matHeaderCellDef class="num">Amount</th>
+                <td mat-cell *matCellDef="let row" class="num">
+                  {{ row.amount ? (row.amount | number: '1.0-0') : '—' }}
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="reason">
+                <th mat-header-cell *matHeaderCellDef>Reason</th>
+                <td mat-cell *matCellDef="let row">{{ row.reason }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="createdBy">
+                <th mat-header-cell *matHeaderCellDef>Recorded By</th>
+                <td mat-cell *matCellDef="let row">
+                  {{ row.createdByFullName }}
+                  <div class="small muted">{{ row.createdAt | date: 'dd/MM/yyyy HH:mm' }}</div>
+                </td>
+              </ng-container>
+
+              <tr mat-header-row *matHeaderRowDef="adjustmentColumns"></tr>
+              <tr mat-row *matRowDef="let row; columns: adjustmentColumns"></tr>
+            </table>
+          </div>
+
+          @if (adjustments().length === 0) {
+            <p class="empty">No adjustments recorded for this batch yet.</p>
+          }
+
+          <mat-paginator
+            [length]="adjustments().length"
+            [pageIndex]="adjustPageIndex()"
+            [pageSize]="adjustPageSize()"
+            hidePageSize
+            showFirstLastButtons
+            (page)="onAdjustPage($event)"
+          />
+        </mat-card>
+      </div>
+    </mat-tab>
+
+    <!-- --------------------------------------------------- Fiscal Periods -- -->
+    <mat-tab label="Fiscal Periods">
+      <div class="tab-body">
+        @if (canWrite()) {
+          <mat-card appearance="outlined" class="period-card">
+            <h2 class="section-title">Open New Period</h2>
+
+            <div class="period-form">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Year</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  [ngModel]="newPeriodYear()"
+                  (ngModelChange)="newPeriodYear.set($event)"
+                />
+              </mat-form-field>
+
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Month</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  [ngModel]="newPeriodMonth()"
+                  (ngModelChange)="newPeriodMonth.set($event)"
+                />
+              </mat-form-field>
+
+              <button mat-stroked-button [disabled]="loading()" (click)="createPeriod()">
+                <mat-icon>event</mat-icon>
+                Open Period
+              </button>
+            </div>
+          </mat-card>
+
+          @if (selectedPeriod(); as period) {
+            @if (period.status === 'Open') {
+              <mat-card appearance="outlined" class="period-card">
+                <h2 class="section-title">Close Period {{ period.periodCode }}</h2>
+                <p class="muted small">
+                  Closing locks all inventory transactions within
+                  {{ period.startDate | date: 'dd/MM/yyyy' }} –
+                  {{ period.endDate | date: 'dd/MM/yyyy' }}. A period can only be closed once all
+                  discrepancies are within tolerance or adjusted.
+                </p>
+
+                <div class="period-form">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="reason">
+                    <mat-label>Closing Note</mat-label>
+                    <input matInput [ngModel]="closeNote()" (ngModelChange)="closeNote.set($event)" />
+                  </mat-form-field>
+
+                  <button mat-flat-button color="warn" [disabled]="loading()" (click)="closePeriod()">
+                    <mat-icon>lock</mat-icon>
+                    Close Period
+                  </button>
+                </div>
+
+                <p class="muted small">
+                  Period tolerance: max quantity diff {{ period.quantityTolerance | number: '1.0-2' }},
+                  max amount diff {{ period.amountTolerancePercent | number: '1.0-2' }}% or
+                  {{ period.amountToleranceAbsolute | number: '1.0-0' }} VND — whichever is greater.
+                </p>
+              </mat-card>
+            } @else {
+              <mat-card appearance="outlined" class="period-card">
+                <h2 class="section-title">Reopen Period {{ period.periodCode }}</h2>
+                <p class="muted small">
+                  Reopening a closed fiscal period requires a reason and is fully recorded in
+                  <code>FiscalPeriodHistories</code> &amp; Audit Logs.
+                </p>
+
+                <div class="period-form">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="reason">
+                    <mat-label>Reason for Reopening (Required)</mat-label>
+                    <input matInput [ngModel]="reopenReason()" (ngModelChange)="reopenReason.set($event)" />
+                  </mat-form-field>
+
+                  <button mat-flat-button color="primary" [disabled]="loading() || !reopenReason().trim()" (click)="reopenPeriod()">
+                    <mat-icon>lock_open</mat-icon>
+                    Reopen Period
+                  </button>
+                </div>
+              </mat-card>
+            }
+          }
+        }
+
+        @if (periodHistories().length > 0) {
+          <mat-card appearance="outlined" class="table-card table-card--fit">
+            <h2 class="section-title">Period Close / Reopen History</h2>
+            <div class="period-list">
+              @for (h of periodHistories(); track h.id) {
+                <div class="period-row">
+                  <span class="code">{{ h.periodCode }}</span>
+                  <span>{{ h.action === 'Closed' ? 'Closed' : h.action === 'Reopened' ? 'Reopened' : 'Opened' }}</span>
+                  <span class="small muted">{{ h.performedAt | date: 'dd/MM/yyyy HH:mm' }} · {{ h.performedByFullName }}</span>
+                  <span class="small">{{ h.reason || '—' }}</span>
+                </div>
+              }
+            </div>
+          </mat-card>
+        }
+
+        <mat-card appearance="outlined" class="table-card table-card--fit">
+          <h2 class="section-title">All Periods</h2>
+
+          <div class="period-list">
+            @for (period of periods(); track period.id) {
+              <div class="period-row" [class.period-row--closed]="period.status === 'Closed'">
+                <span class="code">{{ period.periodCode }}</span>
+                <span class="small muted">
+                  {{ period.startDate | date: 'dd/MM' }} – {{ period.endDate | date: 'dd/MM/yyyy' }}
+                </span>
+                <span>{{ period.statusLabel }}</span>
+                <span class="small muted">
+                  @if (period.closedAt) {
+                    closed {{ period.closedAt | date: 'dd/MM/yyyy HH:mm' }}
+                    @if (period.closedByFullName) {
+                      · {{ period.closedByFullName }}
+                    }
+                    @if (period.closeNote) {
+                      · {{ period.closeNote }}
+                    }
+                  }
+                </span>
+              </div>
+            }
+          </div>
+        </mat-card>
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+</div>

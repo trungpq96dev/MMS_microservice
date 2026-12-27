@@ -1,0 +1,235 @@
+<div class="inventory inventory--fit">
+  <header class="inventory__header">
+    <div class="inventory__lead">
+      <div class="page__badge">
+        <mat-icon>dns</mat-icon>
+      </div>
+      <div>
+        <h1 class="inventory__title">Inventory</h1>
+        <p class="inventory__subtitle">
+          Opening stock, daily In / Out movements, and closing stock by period for fast discrepancy tracing.
+        </p>
+      </div>
+    </div>
+  </header>
+
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <app-filter-bar [loading]="busy()" (search)="applyFilters()" (reset)="resetFilters()" (refresh)="load()" [showRefresh]="false" style="margin-bottom: 0;">
+    <select
+      class="fb-select"
+      title="Period"
+      [ngModel]="periodPreset()"
+      (ngModelChange)="onPresetChange($event)"
+    >
+      <option value="this-month">This Month</option>
+      <option value="last-month">Last Month</option>
+      <option value="last-30">Last 30 Days</option>
+      <option value="custom">Custom Period</option>
+    </select>
+
+    <div class="fb-dates">
+      <mat-icon>calendar_today</mat-icon>
+      <input
+        type="date"
+        title="From date"
+        [ngModel]="fromDate()"
+        (ngModelChange)="onDateInputChange('from', $event)"
+      />
+      <span>–</span>
+      <input
+        type="date"
+        title="To date"
+        [ngModel]="toDate()"
+        (ngModelChange)="onDateInputChange('to', $event)"
+      />
+    </div>
+
+    <select class="fb-select" title="Warehouse" [ngModel]="warehouseId()" (ngModelChange)="warehouseId.set($event)">
+      <option [ngValue]="null">All warehouses</option>
+      @for (w of warehouses(); track w.id) {
+        <option [ngValue]="w.id">{{ w.code }} — {{ w.name }}</option>
+      }
+    </select>
+
+    <input
+      type="text"
+      class="fb-input"
+      placeholder="Search Part code / name"
+      [ngModel]="fMaterial()"
+      (ngModelChange)="fMaterial.set($event)"
+      (keydown.enter)="applyFilters()"
+    />
+  </app-filter-bar>
+
+  <mat-card class="inv-card" appearance="outlined">
+    <mat-card-content class="inv-card-content">
+      <div class="inv-card-body">
+        <div class="inv-meta">
+          <span>
+            Period: <strong>{{ data()?.fromDate ?? fromDate() }}</strong> → <strong>{{ data()?.toDate ?? toDate() }}</strong>
+          </span>
+          <span class="inv-meta__sep">·</span>
+          <span><strong>{{ rows().length }}</strong> items</span>
+          <span class="inv-meta__sep">·</span>
+          <span><strong>{{ dates().length }}</strong> day(s)</span>
+          @if (diffCount() > 0) {
+            <span class="inv-diff-pill">
+              <mat-icon>warning</mat-icon>
+              {{ diffCount() }} mismatch(es)
+            </span>
+          } @else if (rows().length > 0 && !busy()) {
+            <span class="inv-ok-pill">
+              <mat-icon>check_circle</mat-icon>
+              All matched
+            </span>
+          }
+          <span class="inv-meta__hint">Hover any day cell to see end-of-day stock.</span>
+        </div>
+
+        @if (rows().length === 0 && !busy()) {
+          <div class="empty-state">No inventory records match the current filters.</div>
+        } @else {
+          <div class="inv-scroll" (keydown.enter)="applyFilters()">
+            <table class="inv-matrix">
+              <thead>
+                <tr class="inv-head-top">
+                  <th rowspan="2" class="inv-pin inv-pin--part">Part</th>
+                  <th rowspan="2" class="inv-pin inv-pin--wh">Warehouse</th>
+                  <th
+                    rowspan="2"
+                    class="inv-pin inv-pin--open inv-pin--edge-l num"
+                    matTooltip="Closing stock of the previous period (before From Date)"
+                  >
+                    Opening
+                  </th>
+
+                  @for (d of dates(); track d) {
+                    <th colspan="2" class="inv-day-group" [class.inv-day-group--today]="isToday(d)">
+                      {{ formatDay(d) }}
+                    </th>
+                  }
+
+                  <th rowspan="2" class="inv-rpin inv-rpin--tin inv-pin--edge-r num">Total In</th>
+                  <th rowspan="2" class="inv-rpin inv-rpin--tout num">Total Out</th>
+                  <th rowspan="2" class="inv-rpin inv-rpin--close num">Closing</th>
+                </tr>
+
+                @if (dates().length > 0) {
+                  <tr class="inv-head-sub">
+                    @for (d of dates(); track d) {
+                      <th class="inv-sub inv-sub--in" [class.inv-sub--today]="isToday(d)">In</th>
+                      <th class="inv-sub inv-sub--out" [class.inv-sub--today]="isToday(d)">Out</th>
+                    }
+                  </tr>
+                }
+              </thead>
+
+              <tbody>
+                @for (row of rows(); track row.materialId + '-' + row.warehouseId) {
+                  <tr [class.inv-row--mismatch]="isMismatched(row)">
+                    <td class="inv-pin inv-pin--part">
+                      <div class="inv-part-code">{{ row.materialCode }}</div>
+                      <div class="inv-part-name" [title]="row.materialName">
+                        {{ row.materialName }} ({{ row.uomCode }})
+                      </div>
+                    </td>
+
+                    <td class="inv-pin inv-pin--wh">
+                      <div class="mono">{{ row.warehouseCode }}</div>
+                      <div class="inv-wh-name" [title]="row.warehouseName">{{ row.warehouseName }}</div>
+                    </td>
+
+                    <td class="inv-pin inv-pin--open inv-pin--edge-l num inv-open-val">
+                      {{ row.openingStock | number: '1.0-2' }}
+                    </td>
+
+                    @for (cell of row.days; track cell.date) {
+                      <td
+                        class="num inv-cell-in"
+                        [class.inv-cell--today]="isToday(cell.date)"
+                        [matTooltip]="formatDay(cell.date) + ' · End Stock: ' + (cell.endStock | number: '1.0-2')"
+                      >
+                        @if (cell.inQuantity > 0) {
+                          <span class="inv-in-val">{{ cell.inQuantity | number: '1.0-2' }}</span>
+                        } @else {
+                          <span class="inv-zero">·</span>
+                        }
+                      </td>
+                      <td
+                        class="num inv-cell-out"
+                        [class.inv-cell--today]="isToday(cell.date)"
+                        [matTooltip]="formatDay(cell.date) + ' · End Stock: ' + (cell.endStock | number: '1.0-2')"
+                      >
+                        @if (cell.outQuantity > 0) {
+                          <span class="inv-out-val">{{ cell.outQuantity | number: '1.0-2' }}</span>
+                        } @else {
+                          <span class="inv-zero">·</span>
+                        }
+                      </td>
+                    }
+
+                    <td class="inv-rpin inv-rpin--tin inv-pin--edge-r num">
+                      @if (row.totalIn > 0) {
+                        <span class="inv-in-total">{{ row.totalIn | number: '1.0-2' }}</span>
+                      } @else {
+                        <span class="inv-zero">0</span>
+                      }
+                    </td>
+
+                    <td class="inv-rpin inv-rpin--tout num">
+                      @if (row.totalOut > 0) {
+                        <span class="inv-out-total">{{ row.totalOut | number: '1.0-2' }}</span>
+                      } @else {
+                        <span class="inv-zero">0</span>
+                      }
+                    </td>
+
+                    <td
+                      class="inv-rpin inv-rpin--close num"
+                      [class.inv-close--low]="row.closingStock <= row.minStock"
+                      [class.inv-close--bad]="isMismatched(row)"
+                      [matTooltip]="isMismatched(row) ? 'Current balance: ' + (row.currentStock | number: '1.0-2') : ''"
+                    >
+                      {{ row.closingStock | number: '1.0-2' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        <div class="inv-footer">
+          <div class="inv-footer__totals">
+            <span class="inv-tot-chip">
+              Opening <strong>{{ totalOpening() | number: '1.0-2' }}</strong>
+            </span>
+            <span class="inv-tot-chip inv-tot-chip--in">
+              Total In <strong>{{ totalInAll() | number: '1.0-2' }}</strong>
+            </span>
+            <span class="inv-tot-chip inv-tot-chip--out">
+              Total Out <strong>{{ totalOutAll() | number: '1.0-2' }}</strong>
+            </span>
+            <span class="inv-tot-chip inv-tot-chip--close">
+              Closing <strong>{{ totalClosing() | number: '1.0-2' }}</strong>
+            </span>
+          </div>
+
+          <button
+            mat-flat-button
+            type="button"
+            class="inv-export-btn"
+            (click)="exportExcel()"
+            [disabled]="rows().length === 0 || exporting()"
+          >
+            <mat-icon>{{ exporting() ? 'hourglass_top' : 'table_view' }}</mat-icon>
+            {{ exporting() ? 'Exporting...' : 'Export Excel' }}
+          </button>
+        </div>
+      </div>
+    </mat-card-content>
+  </mat-card>
+</div>

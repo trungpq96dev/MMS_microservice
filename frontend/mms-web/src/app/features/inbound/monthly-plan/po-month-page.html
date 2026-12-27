@@ -1,0 +1,438 @@
+<div class="stock-page stock-page--fit">
+  <header class="stock-page__header">
+    <div class="stock-page__lead">
+      <div class="page__badge">
+        <mat-icon>calendar_month</mat-icon>
+      </div>
+      <div>
+        <h1 class="stock-page__title">Monthly Plan</h1>
+        <p class="stock-page__subtitle">
+          Plan monthly inbound requirements by supplier based on current inventory &amp; 3-month consumption, approve plans, and generate Inbound Orders in bulk.
+        </p>
+      </div>
+    </div>
+
+    <div class="stock-page__actions">
+      @if (canWrite()) {
+        <button mat-flat-button color="primary" type="button" (click)="openCreate()">
+          <mat-icon>add</mat-icon>
+          New Monthly Plan
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (loading() || working()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <!--
+    Đang tạo thì biểu mẫu chiếm trọn khung; xong hoặc huỷ sẽ quay lại danh sách.
+    Trước đây biểu mẫu nằm trên, đẩy danh sách xuống tận đáy trang.
+  -->
+  @if (creating()) {
+    <mat-card class="table-card--fit" appearance="outlined">
+      <mat-card-header style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+        <div>
+          <mat-card-title>Create New Monthly Purchase Plan</mat-card-title>
+          <mat-card-subtitle>Auto-calculated Suggested Qty = (Min Stock + Avg Monthly Usage) − (Current Stock + Incoming Stock)</mat-card-subtitle>
+        </div>
+        <button mat-stroked-button type="button" (click)="loadSuggestions()" [disabled]="working()">
+          <mat-icon>auto_fix_high</mat-icon>
+          Recalculate Warehouse Suggestions
+        </button>
+      </mat-card-header>
+
+      <mat-card-content style="display:flex;flex-direction:column;gap:14px;padding-top:12px">
+        <div class="filter-bar">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:120px">
+            <mat-label>Year</mat-label>
+            <mat-select [ngModel]="newYear()" (ngModelChange)="newYear.set($event)">
+              @for (y of years; track y) {
+                <mat-option [value]="y">{{ y }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:130px">
+            <mat-label>Month</mat-label>
+            <mat-select [ngModel]="newMonth()" (ngModelChange)="newMonth.set($event)">
+              @for (m of months; track m) {
+                <mat-option [value]="m">Month {{ m }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="filter-bar__field" subscriptSizing="dynamic">
+            <mat-label>Receiving Warehouse</mat-label>
+            <mat-select [ngModel]="newWarehouseId()" (ngModelChange)="newWarehouseId.set($event); loadSuggestions()">
+              @for (w of warehouses(); track w.id) {
+                <mat-option [value]="w.id">{{ w.code }} — {{ w.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="filter-bar__search" subscriptSizing="dynamic">
+            <mat-label>Plan Notes</mat-label>
+            <input matInput [ngModel]="newNotes()" (ngModelChange)="newNotes.set($event)" placeholder="Regular monthly purchase plan" />
+          </mat-form-field>
+        </div>
+
+        <div class="table-scroll">
+          <table class="stock-table">
+            <thead>
+              <tr>
+                <th>Material</th>
+                <th>Supplier</th>
+                <th class="num">Current Stock</th>
+                <th class="num">Min Stock</th>
+                <th class="num">Avg Usage/Mo</th>
+                <th class="num">Suggested Qty</th>
+                <th class="num">Planned Qty</th>
+                <th class="num">Unit Price</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of draftRows(); track r.materialId) {
+                <tr>
+                  <td>
+                    <div class="mono">{{ r.materialCode }}</div>
+                    <div class="muted small">{{ r.materialName }} ({{ r.uomCode }})</div>
+                  </td>
+                  <td style="min-width:190px">
+                    <mat-select [(ngModel)]="r.supplierId" placeholder="Select supplier" style="width:100%">
+                      <mat-option [value]="null">-- Unassigned --</mat-option>
+                      @for (s of suppliers(); track s.id) {
+                        <mat-option [value]="s.id">{{ s.code }} — {{ s.name }}</mat-option>
+                      }
+                    </mat-select>
+                  </td>
+                  <td class="num">{{ r.currentStockSnapshot | number: '1.0-2' }}</td>
+                  <td class="num muted">{{ r.minStockLevel | number: '1.0-2' }}</td>
+                  <td class="num muted">{{ r.avgMonthlyUsage | number: '1.0-2' }}</td>
+                  <td class="num">
+                    <span class="badge badge--out">{{ r.suggestedQuantity | number: '1.0-2' }}</span>
+                  </td>
+                  <td class="num">
+                    <input
+                      type="number"
+                      min="0"
+                      [(ngModel)]="r.plannedQuantity"
+                      style="width:90px;text-align:right;padding:6px;border:1px solid var(--mms-border-strong);border-radius:8px"
+                    />
+                  </td>
+                  <td class="num">
+                    <input
+                      type="number"
+                      min="0"
+                      [(ngModel)]="r.unitPrice"
+                      style="width:105px;text-align:right;padding:6px;border:1px solid var(--mms-border-strong);border-radius:8px"
+                    />
+                  </td>
+                  <td class="num"><strong>{{ r.plannedQuantity * r.unitPrice | number: '1.0-0' }} ₫</strong></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+          <div style="font-size:15px;font-weight:700">
+            Total Planned Budget: {{ draftTotal() | number: '1.0-0' }} ₫
+          </div>
+          <div class="stock-page__actions">
+            <button mat-flat-button color="primary" type="button" (click)="saveNewPlan()" [disabled]="working()">
+              <mat-icon>save</mat-icon>
+              Save Monthly Plan
+            </button>
+            <button mat-stroked-button type="button" (click)="creating.set(false)">Cancel</button>
+          </div>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  } @else {
+
+  <!-- FILTER BAR -->
+  <div class="filter-bar">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:120px">
+      <mat-label>Year</mat-label>
+      <mat-select [ngModel]="filterYear()" (ngModelChange)="filterYear.set($event); load()">
+        @for (y of years; track y) {
+          <mat-option [value]="y">{{ y }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:140px">
+      <mat-label>Month</mat-label>
+      <mat-select [ngModel]="filterMonth()" (ngModelChange)="filterMonth.set($event); load()">
+        <mat-option [value]="null">All Months</mat-option>
+        @for (m of months; track m) {
+          <mat-option [value]="m">Month {{ m }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="filter-bar__field" subscriptSizing="dynamic">
+      <mat-label>Warehouse</mat-label>
+      <mat-select [ngModel]="filterWarehouseId()" (ngModelChange)="filterWarehouseId.set($event); load()">
+        <mat-option [value]="null">All Warehouses</mat-option>
+        @for (w of warehouses(); track w.id) {
+          <mat-option [value]="w.id">{{ w.code }} — {{ w.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </div>
+
+  <!-- Hai cột: danh sách kế hoạch bên trái, chi tiết kế hoạch đang chọn bên phải. -->
+  <div class="fit-split" [class.fit-split--one]="!selected()">
+  <mat-card class="table-card--fit" appearance="outlined">
+    <mat-card-content>
+      @if (plans().length === 0 && !loading()) {
+        <div class="empty-state">No monthly purchase plans found for the selected period.</div>
+      } @else {
+        <div
+          class="table-scroll"
+          appAutoRows
+          [autoRowsCurrent]="pageSize()"
+          (autoRows)="onAutoRows($event)"
+        >
+          <table class="stock-table">
+            <thead>
+              <tr>
+                <th>Plan Code</th>
+                <th>Period</th>
+                <th>Warehouse</th>
+                <th>Status</th>
+                <th class="num">Items</th>
+                <th class="num">Planned Value</th>
+                <th class="num">Ordered (PO)</th>
+                <th class="num">Received</th>
+                <th>Created By</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of pagedPlans(); track p.id) {
+                <tr
+                  style="cursor:pointer"
+                  [style.background]="selected()?.id === p.id ? '#eff6ff' : null"
+                  (click)="selectPlan(p)"
+                >
+                  <td class="mono">{{ p.planCode }}</td>
+                  <td><strong>Month {{ p.planMonth }}/{{ p.planYear }}</strong></td>
+                  <td class="mono">{{ p.warehouseCode }}</td>
+                  <td>
+                    <span
+                      class="badge"
+                      [class.badge--in]="p.status === 'Approved'"
+                      [class.badge--out]="p.status === 'Submitted'"
+                      [class.badge--short]="p.status === 'Draft'"
+                    >
+                      {{ p.statusLabel }}
+                    </span>
+                  </td>
+                  <td class="num">{{ p.itemCount }}</td>
+                  <td class="num"><strong>{{ p.totalPlannedAmount | number: '1.0-0' }} ₫</strong></td>
+                  <td class="num">{{ p.orderedPercent }}%</td>
+                  <td class="num">{{ p.receivedPercent }}%</td>
+                  <td>{{ p.createdByFullName }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <mat-paginator
+          [length]="plans().length"
+          [pageIndex]="pageIndex()"
+          [pageSize]="pageSize()"
+          hidePageSize
+          showFirstLastButtons
+          (page)="onPageChange($event)"
+        />
+      }
+    </mat-card-content>
+  </mat-card>
+
+  <!-- PLAN DETAIL -->
+  <section class="fit-split__detail">
+  @if (selected(); as plan) {
+    <mat-card class="table-card--fit" appearance="outlined">
+      <mat-card-header style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+        <div>
+          <mat-card-title>
+            {{ plan.planCode }} · Month {{ plan.planMonth }}/{{ plan.planYear }} ({{ plan.statusLabel }})
+          </mat-card-title>
+          <mat-card-subtitle>
+            Warehouse {{ plan.warehouseCode }} — {{ plan.warehouseName }} · Total Planned {{ plan.totalPlannedAmount | number: '1.0-0' }} ₫
+          </mat-card-subtitle>
+        </div>
+
+        <div class="stock-page__actions">
+          <button mat-stroked-button type="button" (click)="exportCsv(plan)">
+            <mat-icon>download</mat-icon>
+            Export CSV
+          </button>
+          @if (plan.status === 'Draft' && canWrite()) {
+            <button mat-flat-button color="primary" type="button" (click)="submitPlan(plan)" [disabled]="working()">
+              <mat-icon>send</mat-icon>
+              Submit for Approval
+            </button>
+          }
+          @if (plan.status === 'Submitted' && canWrite()) {
+            <button mat-flat-button color="primary" type="button" (click)="approvePlan(plan)" [disabled]="working()">
+              <mat-icon>check_circle</mat-icon>
+              Approve Plan
+            </button>
+          }
+          @if (plan.status === 'Approved' && canWrite()) {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:165px">
+              <mat-label>Expected Delivery Date</mat-label>
+              <input matInput type="date" [ngModel]="batchExpectedDate()" (ngModelChange)="batchExpectedDate.set($event)" />
+            </mat-form-field>
+            <button mat-flat-button color="primary" type="button" (click)="generateInboundOrders(plan)" [disabled]="working()">
+              <mat-icon>assignment_returned</mat-icon>
+              Create Inbound Orders{{ selectedItemIds().size > 0 ? ' (' + selectedItemIds().size + ')' : ' (all remaining)' }}
+            </button>
+            <button mat-stroked-button type="button" (click)="closePlan(plan)" [disabled]="working()">Close Plan</button>
+          }
+        </div>
+      </mat-card-header>
+
+      <mat-card-content>
+        <mat-tab-group>
+          <mat-tab [label]="'Material Details (' + plan.items.length + ')'">
+            <div class="table-scroll">
+              <table class="stock-table">
+                <thead>
+                  <tr>
+                    @if (plan.status === 'Approved') {
+                      <th></th>
+                    }
+                    <th>Supplier</th>
+                    <th>Material</th>
+                    <th class="num">Stock Snapshot</th>
+                    <th class="num">Suggested</th>
+                    <th class="num">Planned</th>
+                    <th class="num">Ordered</th>
+                    <th class="num">Received</th>
+                    <th class="num">Remaining</th>
+                    <th class="num">Planned Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of plan.items; track item.id) {
+                    <tr>
+                      @if (plan.status === 'Approved') {
+                        <td>
+                          <mat-checkbox
+                            [disabled]="item.remainingToOrder <= 0"
+                            [checked]="selectedItemIds().has(item.id)"
+                            (change)="toggleItem(item.id, $event.checked)"
+                          />
+                        </td>
+                      }
+                      <td>
+                        <div>{{ item.supplierName ?? 'Unassigned Supplier' }}</div>
+                        @if (item.supplierEmail) {
+                          <div class="muted small">{{ item.supplierEmail }}</div>
+                        }
+                      </td>
+                      <td>
+                        <div class="mono">{{ item.materialCode }}</div>
+                        <div class="muted small">{{ item.materialName }} ({{ item.uomCode }})</div>
+                      </td>
+                      <td class="num muted">{{ item.currentStockSnapshot | number: '1.0-2' }}</td>
+                      <td class="num muted">{{ item.suggestedQuantity | number: '1.0-2' }}</td>
+                      <td class="num"><strong>{{ item.plannedQuantity | number: '1.0-2' }}</strong></td>
+                      <td class="num">{{ item.orderedQuantity | number: '1.0-2' }}</td>
+                      <td class="num">{{ item.receivedQuantity | number: '1.0-2' }}</td>
+                      <td class="num">
+                        @if (item.remainingToOrder > 0) {
+                          <span class="badge badge--short">{{ item.remainingToOrder | number: '1.0-2' }}</span>
+                        } @else {
+                          <span class="badge badge--in">Fulfilled</span>
+                        }
+                      </td>
+                      <td class="num">{{ item.plannedAmount | number: '1.0-0' }} ₫</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-tab>
+
+          <mat-tab [label]="'Grouped by Supplier (' + groupedBySupplier().length + ')'">
+            <div class="table-scroll">
+              <table class="stock-table">
+                <thead>
+                  <tr>
+                    <th>Supplier</th>
+                    <th>PO Recipient Email</th>
+                    <th class="num">Line Items</th>
+                    <th class="num">Total Planned Qty</th>
+                    <th class="num">Ordered</th>
+                    <th class="num">Received</th>
+                    <th class="num">Planned Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (g of groupedBySupplier(); track g.supplierName) {
+                    <tr>
+                      <td><strong>{{ g.supplierName }}</strong></td>
+                      <td class="muted small">{{ g.supplierEmail ?? '—' }}</td>
+                      <td class="num">{{ g.itemCount }}</td>
+                      <td class="num">{{ g.plannedQty | number: '1.0-2' }}</td>
+                      <td class="num">{{ g.orderedQty | number: '1.0-2' }}</td>
+                      <td class="num">{{ g.receivedQty | number: '1.0-2' }}</td>
+                      <td class="num"><strong>{{ g.plannedAmount | number: '1.0-0' }} ₫</strong></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-tab>
+
+          <mat-tab [label]="'Generated POs (' + plan.linkedOrders.length + ')'">
+            @if (plan.linkedOrders.length === 0) {
+              <div class="empty-state">No purchase orders (POs) have been generated from this plan yet.</div>
+            } @else {
+              <div class="table-scroll">
+                <table class="stock-table">
+                  <thead>
+                    <tr>
+                      <th>PO Number</th>
+                      <th>Supplier</th>
+                      <th>Order Date</th>
+                      <th>Status</th>
+                      <th class="num">Total Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (po of plan.linkedOrders; track po.id) {
+                      <tr>
+                        <td>
+                          <a class="link-code" [routerLink]="['/purchase-orders', po.id]">
+                            {{ po.poNumber }}
+                          </a>
+                        </td>
+                        <td>{{ po.supplierName }}</td>
+                        <td class="muted small">{{ po.orderDate | date: 'dd/MM/yyyy' }}</td>
+                        <td><span class="badge badge--out">{{ po.statusLabel }}</span></td>
+                        <td class="num"><strong>{{ po.totalAmount | number: '1.0-0' }} ₫</strong></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </mat-tab>
+        </mat-tab-group>
+      </mat-card-content>
+    </mat-card>
+  }
+  </section>
+  </div>
+  }
+</div>
