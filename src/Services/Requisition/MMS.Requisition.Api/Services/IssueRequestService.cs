@@ -110,10 +110,7 @@ public sealed class IssueRequestService
 
         await EnsureCanReadAsync(request, ct);
 
-        var deptBudget   = await _budget.FindDepartmentBudgetAsync(request.DepartmentId, request.BudgetPeriodId, ct);
-        var costTracking = await _budget.GetIssueRequestCostTrackingAsync(id, ct);
-
-        return ToDto(request, deptBudget, costTracking);
+        return await ToDetailAsync(request, ct);
     }
 
     // ----------------------------------------------------------------- tạo --
@@ -293,7 +290,7 @@ public sealed class IssueRequestService
 
             var updated = await _requests.GetByIdAsync(id, innerCt);
 
-            return ToDto(updated!);
+            return await ToDetailAsync(updated!, innerCt);
         }, cancellationToken: ct);
 
     // ------------------------------------------------------------ chuyển trạng thái --
@@ -336,7 +333,7 @@ public sealed class IssueRequestService
 
             await PublishNoticeAsync("RequestSubmitted", submitted, null, innerCt);
 
-            return ToDto(submitted);
+            return await ToDetailAsync(submitted, innerCt);
         }, cancellationToken: ct);
 
     /// <summary>
@@ -375,7 +372,7 @@ public sealed class IssueRequestService
 
             await PublishNoticeAsync("LeaderApproved", approved, decision.Comment, innerCt);
 
-            return ToDto(approved);
+            return await ToDetailAsync(approved, innerCt);
         }, cancellationToken: ct);
 
     /// <summary>Leader reject: không trừ ngân sách, bắt buộc có lý do.</summary>
@@ -418,7 +415,7 @@ public sealed class IssueRequestService
 
             await PublishNoticeAsync("GpsApproved", approved, decision.Comment, innerCt);
 
-            return ToDto(approved);
+            return await ToDetailAsync(approved, innerCt);
         }, cancellationToken: ct);
 
     /// <summary>GPS reject: hoàn toàn bộ khoản đã giữ chỗ, đúng một lần (OQ-01).</summary>
@@ -507,7 +504,7 @@ public sealed class IssueRequestService
                 description: $"Cancelled issue request {existing.RequestNumber}",
                 cancellationToken: innerCt);
 
-            return ToDto((await _requests.GetByIdAsync(id, innerCt))!);
+            return await ToDetailAsync((await _requests.GetByIdAsync(id, innerCt))!, innerCt);
         }, cancellationToken: ct);
 
     // ---------------------------------------------------------------- nội bộ --
@@ -533,7 +530,7 @@ public sealed class IssueRequestService
             description: $"Requested cancellation of issue request {request.RequestNumber}; waiting for warehouse",
             cancellationToken: ct);
 
-        return ToDto((await _requests.GetByIdAsync(request.Id, ct))!);
+        return await ToDetailAsync((await _requests.GetByIdAsync(request.Id, ct))!, ct);
     }
 
     /// <summary>Để Notification gửi thư. Ma trận duyệt là dữ liệu của service này nên gửi kèm luôn.</summary>
@@ -618,7 +615,7 @@ public sealed class IssueRequestService
 
             await PublishNoticeAsync(level == ApprovalLevels.Leader ? "LeaderRejected" : "GpsRejected", rejected, decision.Comment.Trim(), innerCt);
 
-            return ToDto(rejected);
+            return await ToDetailAsync(rejected, innerCt);
         }, cancellationToken: ct);
 
     private async Task<IssueRequest> LockAsync(int id, CancellationToken ct) =>
@@ -963,6 +960,15 @@ public sealed class IssueRequestService
 
         return lines;
     }
+
+    /// <summary>
+    /// Trả về đủ như lúc mở phiếu. Màn chi tiết thay cả phiếu bằng kết quả của thao tác,
+    /// nên thiếu Cost Center / WBS ở đây là hai ô ấy biến mất sau khi bấm duyệt.
+    /// </summary>
+    private async Task<IssueRequestDetailDto> ToDetailAsync(IssueRequest request, CancellationToken ct) => ToDto(
+        request,
+        await _budget.FindDepartmentBudgetAsync(request.DepartmentId, request.BudgetPeriodId, ct),
+        await _budget.GetIssueRequestCostTrackingAsync(request.Id, ct));
 
     private static IssueRequestDetailDto ToDto(
         IssueRequest r,

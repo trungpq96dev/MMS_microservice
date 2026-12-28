@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
@@ -8,6 +9,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { RoleCodes } from '../../../core/models/auth.models';
 import {
@@ -22,6 +24,7 @@ import { Supplier } from '../../../core/models/master-data.models';
 import { toApiError } from '../../../core/services/api-error';
 import { InboundRequestsService } from '../../../core/services/inbound-requests.service';
 import { MasterCatalogService } from '../../../core/services/master-catalog.service';
+import { waitUntil } from '../../../core/services/wait-until';
 import { NotificationService } from '../../../core/services/notification.service';
 import { ShortageReasonSelectComponent } from '../../../shared/components/shortage-reason-select';
 import { QrCode } from '../../../shared/components/qr-code/qr-code';
@@ -76,6 +79,7 @@ export class InboundRequestPage {
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly statusFilterOptions = InboundStatusOptions;
   protected readonly loading = signal(false);
@@ -444,6 +448,9 @@ export class InboundRequestPage {
         this.detailTab.set('info');
         this.initReceiveInputs(detail);
         this.loadingDetail.set(false);
+        if (detail.approvalStatus === 'CancelRequested') {
+          this.reloadWhen(id, (d) => d.approvalStatus !== 'CancelRequested');
+        }
         if (this.hasQrPackages(detail)) {
           this.service.getPackages(id).subscribe({
             next: (pkgs) => {
@@ -609,7 +616,19 @@ export class InboundRequestPage {
               : `Recorded partial receiving for request ${updated.requestNumber} — open for next deliveries.`;
           this.notifications.success(msg);
           this.service.getPackages(updated.id).subscribe({ next: (p) => this.packages.set(p) });
-          this.load(updated.id);
+          // Kho trả lời ngay, còn danh sách đọc từ Procurement và trễ một nhịp. Tải lại
+          // liền thì phiếu vừa nhận xong hiện lại như chưa nhận.
+          this.reloadWhen(updated.id, (d) =>
+            d.lines.every((line) => {
+              const received = updated.lines.find((l) => l.id === line.id);
+              return (
+                !received ||
+                (line.receivedQuantity >= received.receivedQuantity &&
+                  (line.rejectedQuantity ?? 0) >= (received.rejectedQuantity ?? 0) &&
+                  (line.damagedQuantity ?? 0) >= (received.damagedQuantity ?? 0))
+              );
+            }) && (updated.receivingStatus !== 'Completed' || d.receivingStatus === 'Completed'),
+          );
         },
         error: (err: unknown) => {
           this.working.set(false);
@@ -694,6 +713,16 @@ export class InboundRequestPage {
     }
     this.receiveLines.set(map);
     this.receiveNotes.set('');
+  }
+
+  private following?: Subscription;
+
+  /** Chờ phiếu cập nhật xong rồi tải lại, trừ khi người dùng đã chuyển sang phiếu khác. */
+  private reloadWhen(id: number, settled: (d: InboundRequestDetail) => boolean): void {
+    this.following?.unsubscribe();
+    this.following = waitUntil(() => this.service.get(id), settled)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.load(this.selected()?.id));
   }
 
   private runAction(obs$: import('rxjs').Observable<InboundRequestDetail>, successMsg: string): void {

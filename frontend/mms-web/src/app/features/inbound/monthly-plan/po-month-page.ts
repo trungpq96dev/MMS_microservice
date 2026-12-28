@@ -204,14 +204,13 @@ export class PoMonthPage {
     this.poMonth.suggest(whId).subscribe({
       next: (items) => {
         this.working.set(false);
-        const defaultSupplierId = this.suppliers()[0]?.id ?? null;
         this.draftRows.set(
           items.map((x) => ({
             materialId: x.materialId,
             materialCode: x.materialCode,
             materialName: x.materialName,
             uomCode: x.uomCode,
-            supplierId: defaultSupplierId,
+            supplierId: x.supplierId,
             currentStockSnapshot: x.currentStock,
             minStockLevel: x.minStockLevel,
             expectedQuantity: x.expectedQuantity,

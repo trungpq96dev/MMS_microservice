@@ -178,6 +178,15 @@ public sealed record MonthlyPlanLinkedPoDto(
     decimal TotalAmount,
     DateOnly OrderDate);
 
+public sealed record MonthlyPlanLinkedInboundDto(
+    int Id,
+    string RequestNumber,
+    string SupplierName,
+    string Status,
+    string StatusLabel,
+    decimal TotalAmount,
+    DateTime RequestDate);
+
 public sealed record MonthlyPlanDetailDto(
     int Id,
     string PlanCode,
@@ -195,4 +204,5 @@ public sealed record MonthlyPlanDetailDto(
     DateTime? ApprovedAt,
     DateTime CreatedAt,
     IReadOnlyList<MonthlyPlanItemDto> Items,
-    IReadOnlyList<MonthlyPlanLinkedPoDto> LinkedOrders);
+    IReadOnlyList<MonthlyPlanLinkedPoDto> LinkedOrders,
+    IReadOnlyList<MonthlyPlanLinkedInboundDto> LinkedInbounds);

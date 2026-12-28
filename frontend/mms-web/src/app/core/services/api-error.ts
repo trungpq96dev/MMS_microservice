@@ -6,7 +6,6 @@ import { ApiError } from '../models/paging.models';
  * Mapped by `code` rather than parsing backend messages, so wording changes on the backend never break the UI.
  */
 const MESSAGES: Record<string, string> = {
-  VALIDATION_FAILED: 'The submitted data is invalid.',
   NOT_FOUND: 'Requested data was not found.',
   FORBIDDEN: 'You do not have permission to perform this action.',
   UNAUTHORIZED: 'Your session is invalid.',
@@ -81,7 +80,8 @@ export function toApiError(error: unknown): ApiError {
   return {
     code,
     status: error.status,
-    message: firstFieldError ?? MESSAGES[code] ?? problem.detail ?? 'An error occurred.',
+    // VALIDATION_FAILED cố ý không có trong MESSAGES: backend nói rõ sai chỗ nào.
+    message: firstFieldError ?? MESSAGES[code] ?? problem.detail ?? 'The submitted data is invalid.',
     fieldErrors,
     extensions: problem,
   };

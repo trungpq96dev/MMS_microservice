@@ -407,6 +407,7 @@ BEGIN
            m.MaterialCode,
            m.MaterialName,
            uom.Code       AS UomCode,
+           m.SupplierId,
            m.StandardPrice AS UnitPrice,
            ISNULL(b.OnHandQuantity, 0) AS CurrentStock,
            ISNULL(m.MinStockLevel, 0)  AS MinStockLevel,

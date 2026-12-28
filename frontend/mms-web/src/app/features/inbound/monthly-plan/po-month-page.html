@@ -394,15 +394,15 @@
             </div>
           </mat-tab>
 
-          <mat-tab [label]="'Generated POs (' + plan.linkedOrders.length + ')'">
-            @if (plan.linkedOrders.length === 0) {
-              <div class="empty-state">No purchase orders (POs) have been generated from this plan yet.</div>
+          <mat-tab [label]="'Generated Orders (' + (plan.linkedOrders.length + plan.linkedInbounds.length) + ')'">
+            @if (plan.linkedOrders.length + plan.linkedInbounds.length === 0) {
+              <div class="empty-state">No orders have been generated from this plan yet.</div>
             } @else {
               <div class="table-scroll">
                 <table class="stock-table">
                   <thead>
                     <tr>
-                      <th>PO Number</th>
+                      <th>Order Number</th>
                       <th>Supplier</th>
                       <th>Order Date</th>
                       <th>Status</th>
@@ -410,6 +410,19 @@
                     </tr>
                   </thead>
                   <tbody>
+                    @for (req of plan.linkedInbounds; track req.id) {
+                      <tr>
+                        <td>
+                          <a class="link-code" [routerLink]="['/inbound-requests']" [queryParams]="{ request: req.requestNumber }">
+                            {{ req.requestNumber }}
+                          </a>
+                        </td>
+                        <td>{{ req.supplierName }}</td>
+                        <td class="muted small">{{ req.requestDate | date: 'dd/MM/yyyy' }}</td>
+                        <td><span class="badge badge--out">{{ req.statusLabel }}</span></td>
+                        <td class="num"><strong>{{ req.totalAmount | number: '1.0-0' }} ₫</strong></td>
+                      </tr>
+                    }
                     @for (po of plan.linkedOrders; track po.id) {
                       <tr>
                         <td>

@@ -79,6 +79,7 @@ public sealed record MonthlyPlanSuggestionDto(
     string MaterialCode,
     string MaterialName,
     string UomCode,
+    int? SupplierId,
     decimal UnitPrice,
     decimal CurrentStock,
     decimal MinStockLevel,

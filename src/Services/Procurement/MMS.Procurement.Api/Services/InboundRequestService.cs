@@ -35,6 +35,7 @@ public sealed class InboundRequestService
     ];
 
     private readonly IInboundRequestRepository    _repo;
+    private readonly IProcurementPlanRepository   _plans;
     private readonly IMaterialRepository          _materials;
     private readonly ISupplierRepository     _catalog;
     private readonly IWarehouseRepository         _warehouses;
@@ -48,6 +49,7 @@ public sealed class InboundRequestService
 
     public InboundRequestService(
         IInboundRequestRepository repo,
+        IProcurementPlanRepository plans,
         IMaterialRepository materials,
         ISupplierRepository catalog,
         IWarehouseRepository warehouses,
@@ -60,6 +62,7 @@ public sealed class InboundRequestService
         IDateTimeProvider clock)
     {
         _repo        = repo;
+        _plans       = plans;
         _materials   = materials;
         _catalog     = catalog;
         _warehouses  = warehouses;
@@ -221,6 +224,10 @@ public sealed class InboundRequestService
                 throw new ConflictException(ErrorCodes.InvalidStatusTransition, "This request is no longer in Draft status.");
             }
 
+            // Xóa dòng cũ là mất liên kết kế hoạch: đọc ra, trả chỗ, rồi gắn lại theo vật tư.
+            var planLinks = await _plans.GetInboundLinksAsync(id, innerCt);
+            await _plans.RemoveInboundLinksAsync(id, innerCt);
+
             await _repo.DeleteDetailsAsync(id, innerCt);
             var lineNo = 0;
             foreach (var l in lines)
@@ -231,7 +238,23 @@ public sealed class InboundRequestService
                     l.PackingRequired, l.PackSize, l.Note, innerCt);
             }
 
-            return (await _repo.GetByIdAsync(id, innerCt))!;
+            var saved = (await _repo.GetByIdAsync(id, innerCt))!;
+
+            foreach (var link in planLinks)
+            {
+                var line = saved.Lines.FirstOrDefault(l => l.MaterialId == link.MaterialId);
+
+                if (line is not null && await _plans.AddInboundLinkAsync(
+                        link.PlanItemId, line.Id, Math.Min(link.Quantity, line.RequestedQuantity), innerCt) == 0)
+                {
+                    throw new ConflictException(
+                        ErrorCodes.ConcurrencyConflict,
+                        "The monthly plan line backing this request changed while it was being edited. "
+                        + "Please reload the request and try again.");
+                }
+            }
+
+            return saved;
         }, cancellationToken: ct);
 
     // --------------------------------------------------------------- duyệt --
@@ -352,6 +375,7 @@ public sealed class InboundRequestService
             }
 
             await TransitionApprovalAsync(id, req.ApprovalStatus, ApprovalStatuses.Cancelled, TrimOrNull(reason), innerCt);
+            await _plans.SyncInboundLinksAsync(id, innerCt);
 
             await _audit.LogAsync(
                 AuditActions.Cancel, AuditEntityTypes.InboundRequest, req.Id,

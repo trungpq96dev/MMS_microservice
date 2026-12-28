@@ -584,6 +584,12 @@ BEGIN
                FROM dbo.PurchaseOrderPlanLinks l
                JOIN dbo.PurchaseOrderDetails pod ON pod.Id = l.PurchaseOrderDetailId
                WHERE l.PlanItemId = i.Id
+           ), 0)
+           + ISNULL((
+               SELECT SUM(ind.ReceivedQuantity)
+               FROM dbo.InboundRequestPlanLinks l
+               JOIN dbo.InboundRequestDetails ind ON ind.Id = l.InboundRequestDetailId
+               WHERE l.PlanItemId = i.Id
            ), 0) AS ReceivedQuantity,
            i.Note
     FROM dbo.MonthlyPurchasePlanItems i
@@ -601,6 +607,16 @@ BEGIN
     JOIN dbo.PurchaseOrders po          ON po.Id = pod.PurchaseOrderId
     WHERE i.PlanId = @Id
     ORDER BY po.Id DESC;
+
+    -- Các phiếu nhập đã được sinh ra từ kế hoạch tháng này
+    SELECT DISTINCT r.Id, r.RequestNumber, ISNULL(s.Name, N'') AS SupplierName, r.ApprovalStatus AS Status, r.TotalAmount, r.RequestDate
+    FROM dbo.InboundRequestPlanLinks l
+    JOIN dbo.MonthlyPurchasePlanItems i ON i.Id = l.PlanItemId
+    JOIN dbo.InboundRequestDetails d    ON d.Id = l.InboundRequestDetailId
+    JOIN dbo.InboundRequests r          ON r.Id = d.InboundRequestId
+    LEFT JOIN dbo.SupplierReplicas s    ON s.Id = r.SupplierId
+    WHERE i.PlanId = @Id
+    ORDER BY r.Id DESC;
 END
 GO
 
@@ -779,6 +795,13 @@ BEGIN
                    SELECT SUM(pod.ReceivedQuantity)
                    FROM dbo.PurchaseOrderPlanLinks l
                    JOIN dbo.PurchaseOrderDetails pod ON pod.Id = l.PurchaseOrderDetailId
+                   JOIN dbo.MonthlyPurchasePlanItems i2 ON i2.Id = l.PlanItemId
+                   WHERE i2.PlanId = p.Id
+               ), 0)
+               + ISNULL((
+                   SELECT SUM(ind.ReceivedQuantity)
+                   FROM dbo.InboundRequestPlanLinks l
+                   JOIN dbo.InboundRequestDetails ind ON ind.Id = l.InboundRequestDetailId
                    JOIN dbo.MonthlyPurchasePlanItems i2 ON i2.Id = l.PlanItemId
                    WHERE i2.PlanId = p.Id
                ), 0) AS ReceivedQty

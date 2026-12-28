@@ -41,6 +41,7 @@ export interface ReasonDialogData {
           matInput
           rows="3"
           [(ngModel)]="reason"
+          [errorStateMatcher]="errorMatcher"
           (ngModelChange)="touched.set(true)"
           [placeholder]="data.reasonRequired ? 'Required' : 'Optional'"
         ></textarea>
@@ -78,6 +79,9 @@ export class ReasonDialog {
 
   reason = '';
   readonly touched = signal(false);
+
+  /** mat-error chỉ hiện khi ô ở trạng thái lỗi; ô này không có validator nên phải tự báo. */
+  readonly errorMatcher = { isErrorState: () => this.showError() };
 
   showError(): boolean {
     return this.data.reasonRequired && this.touched() && this.reason.trim().length === 0;

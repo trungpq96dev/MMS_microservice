@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -18,6 +19,7 @@ import {
 } from '../../../core/models/issue-request.models';
 import { toApiError } from '../../../core/services/api-error';
 import { IssueRequestsService } from '../../../core/services/issue-requests.service';
+import { waitUntil } from '../../../core/services/wait-until';
 import { NotificationService } from '../../../core/services/notification.service';
 import { ReasonDialog, ReasonDialogData } from '../../../shared/components/reason-dialog/reason-dialog';
 import { QrCode } from '../../../shared/components/qr-code/qr-code';
@@ -48,6 +50,7 @@ export class IssueRequestDetailPage {
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Lấy từ route param nhờ withComponentInputBinding. */
   readonly id = input.required<string>();
@@ -221,6 +224,7 @@ export class IssueRequestDetailPage {
         this.busy.set(false);
         this.notifications.success(successMessage);
         this.loadBudgetPreview();
+        this.followCancellation(updated);
       },
       error: (error: unknown) => {
         this.busy.set(false);
@@ -243,6 +247,7 @@ export class IssueRequestDetailPage {
         this.request.set(request);
         this.loading.set(false);
         this.loadBudgetPreview();
+        this.followCancellation(request);
       },
       error: (error: unknown) => {
         this.loading.set(false);
@@ -250,6 +255,23 @@ export class IssueRequestDetailPage {
         void this.router.navigate(['/issue-requests']);
       },
     });
+  }
+
+  /** Phiếu đang chờ kho trả lời thì tự cập nhật khi có kết quả. */
+  private followCancellation(request: IssueRequestDetail): void {
+    if (request.approvalStatus !== 'CancelRequested') {
+      return;
+    }
+
+    waitUntil(() => this.requests.getById(request.id), (r) => r.approvalStatus !== 'CancelRequested')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((settled) => {
+        // Người dùng có thể đã mở phiếu khác trên cùng màn.
+        if (this.requestId === settled.id) {
+          this.request.set(settled);
+          this.loadBudgetPreview();
+        }
+      });
   }
 
   private loadBudgetPreview(): void {

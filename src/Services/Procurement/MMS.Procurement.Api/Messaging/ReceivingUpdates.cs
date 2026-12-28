@@ -36,6 +36,9 @@ public sealed class ReceivingUpdates(
         {
             await inbounds.SetLineReceivedAsync(e.RequestId, line, ct);
         }
+
+        // Phiếu đã hủy mà tin nhận hàng đến sau: phần đã nhận vẫn tính vào kế hoạch.
+        await plans.SyncInboundLinksAsync(e.RequestId, ct);
     }
 
     public async Task HandleAsync(ReceivingCancelDecided e, MessageContext context, CancellationToken ct)
@@ -67,6 +70,10 @@ public sealed class ReceivingUpdates(
             {
                 // Trả phần đã đặt về cho kế hoạch tháng, nếu không dòng ấy không lập lại PO được (E34).
                 await plans.ReleaseOrderLinksForOrderAsync(e.DocumentId, ct);
+            }
+            else
+            {
+                await plans.SyncInboundLinksAsync(e.DocumentId, ct);
             }
         }
 

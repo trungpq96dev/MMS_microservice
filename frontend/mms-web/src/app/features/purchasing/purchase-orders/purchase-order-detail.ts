@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDividerModule } from '@angular/material/divider';
@@ -15,6 +16,7 @@ import { PurchaseOrder, PurchaseOrderStatusInfo } from '../../../core/models/pur
 import { toApiError } from '../../../core/services/api-error';
 import { NotificationService } from '../../../core/services/notification.service';
 import { PurchaseOrdersService } from '../../../core/services/purchasing.service';
+import { waitUntil } from '../../../core/services/wait-until';
 import { QrCode } from '../../../shared/components/qr-code/qr-code';
 import { buildPackageLabelViews } from '../../../shared/package-labels';
 import { waitForPrintImages } from '../../../shared/print';
@@ -43,6 +45,7 @@ export class PurchaseOrderDetailPage {
   private readonly notifications = inject(NotificationService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly id = input.required<number, string>({ transform: (value) => Number(value) });
 
@@ -162,6 +165,7 @@ export class PurchaseOrderDetailPage {
         this.order.set(updated);
         this.notifications.success(message);
         this.loadPackages();
+        this.followCancellation(updated);
       },
       error: (error: unknown) => {
         this.working.set(false);
@@ -178,12 +182,29 @@ export class PurchaseOrderDetailPage {
         this.order.set(order);
         this.loading.set(false);
         this.loadPackages();
+        this.followCancellation(order);
       },
       error: (error: unknown) => {
         this.loading.set(false);
         this.notifications.error(toApiError(error).message);
       },
     });
+  }
+
+  /** Đơn đang chờ kho trả lời thì tự cập nhật khi có kết quả. */
+  private followCancellation(order: PurchaseOrder): void {
+    if (order.status !== 'CancelRequested') {
+      return;
+    }
+
+    waitUntil(() => this.orders.get(order.id), (o) => o.status !== 'CancelRequested')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((settled) => {
+        if (this.id() === settled.id) {
+          this.order.set(settled);
+          this.loadPackages();
+        }
+      });
   }
 
   private loadPackages(): void {

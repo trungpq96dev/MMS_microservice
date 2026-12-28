@@ -311,6 +311,21 @@ public sealed class MonthlyPurchasePlanService
                     req = await _inboundRequests.SubmitAsync(req.Id, innerCt);
                 }
 
+                // Giữ chỗ trên kế hoạch, nếu không bấm lần nữa lại sinh trùng phiếu.
+                var lineByMaterial = req.Lines.ToDictionary(l => l.MaterialId);
+                foreach (var planItem in group)
+                {
+                    if (await _repo.AddInboundLinkAsync(
+                            planItem.Id, lineByMaterial[planItem.MaterialId].Id, planItem.RemainingToOrder, innerCt) == 0)
+                    {
+                        throw new ConflictException(
+                                ErrorCodes.ConcurrencyConflict,
+                                $"{planItem.MaterialCode}: this plan line was just ordered by someone else. "
+                                + "Please reload the plan and try again.")
+                            .With("materialCode", planItem.MaterialCode);
+                    }
+                }
+
                 created.Add(req);
             }
 
@@ -364,6 +379,15 @@ public sealed class MonthlyPurchasePlanService
 
             var mat = await _materials.GetByIdAsync(item.MaterialId, ct)
                       ?? throw new NotFoundException("Material not found.");
+
+            // Chặn ngay lúc lưu: kế hoạch duyệt rồi thì không sửa được nữa, mà
+            // sinh phiếu nhập lại đòi vật tư đúng nhà cung cấp.
+            if (item.SupplierId is int supplierId && mat.SupplierId != supplierId)
+            {
+                throw new BusinessRuleException(
+                    ErrorCodes.ValidationFailed,
+                    $"Material '{mat.MaterialCode}' does not belong to the selected supplier.");
+            }
 
             var price = item.UnitPrice >= 0 ? item.UnitPrice : mat.StandardPrice;
             list.Add((

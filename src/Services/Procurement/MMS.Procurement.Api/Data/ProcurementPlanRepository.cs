@@ -193,11 +193,15 @@ public sealed class ProcurementPlanRepository : IProcurementPlanRepository
             p.Id, p.PONumber, p.SupplierName, p.Status, PurchaseOrderStatuses.Label(p.Status),
             p.TotalAmount, p.OrderDate)).ToList();
 
+        var inbounds = (await grid.ReadAsync<LinkedInboundRow>()).Select(r => new MonthlyPlanLinkedInboundDto(
+            r.Id, r.RequestNumber, r.SupplierName, r.Status, PurchaseOrderStatuses.Label(r.Status),
+            r.TotalAmount, r.RequestDate)).ToList();
+
         return new MonthlyPlanDetailDto(
             h.Id, h.PlanCode, h.PlanYear, h.PlanMonth, h.WarehouseId, h.WarehouseCode, h.WarehouseName,
             h.Status, PlanStatusLabel(h.Status), h.TotalPlannedAmount, h.Notes,
             h.CreatedByFullName, h.ApprovedByFullName, h.ApprovedAt, h.CreatedAt,
-            items, linked);
+            items, linked, inbounds);
     }
 
     public Task<int> InsertMonthlyPlanAsync(
@@ -268,6 +272,23 @@ public sealed class ProcurementPlanRepository : IProcurementPlanRepository
         _uow.ExecuteScalarSpAsync<int>(
             "dbo.usp_PoMonth_ReleaseOrderLinksForOrder",
             new { PurchaseOrderId = purchaseOrderId }, ct);
+
+    public Task<int> AddInboundLinkAsync(int planItemId, int inboundRequestDetailId, decimal quantity, CancellationToken ct = default) =>
+        _uow.ExecuteScalarSpAsync<int>(
+            "dbo.usp_PoMonth_AddInboundLink",
+            new { PlanItemId = planItemId, InboundRequestDetailId = inboundRequestDetailId, Quantity = quantity }, ct);
+
+    public async Task<IReadOnlyList<PlanOrderLink>> GetInboundLinksAsync(int inboundRequestId, CancellationToken ct = default) =>
+        [.. await _uow.QuerySpAsync<PlanOrderLink>(
+            "dbo.usp_PoMonth_GetInboundLinks", new { InboundRequestId = inboundRequestId }, ct)];
+
+    public Task<int> RemoveInboundLinksAsync(int inboundRequestId, CancellationToken ct = default) =>
+        _uow.ExecuteScalarSpAsync<int>(
+            "dbo.usp_PoMonth_RemoveInboundLinks", new { InboundRequestId = inboundRequestId }, ct);
+
+    public Task<int> SyncInboundLinksAsync(int inboundRequestId, CancellationToken ct = default) =>
+        _uow.ExecuteScalarSpAsync<int>(
+            "dbo.usp_PoMonth_SyncInboundLinks", new { InboundRequestId = inboundRequestId }, ct);
 
     private static string PrStatusLabel(string status) => status switch
     {
@@ -412,6 +433,16 @@ public sealed class ProcurementPlanRepository : IProcurementPlanRepository
         public decimal OrderedQuantity { get; set; }
         public decimal ReceivedQuantity { get; set; }
         public string? Note { get; set; }
+    }
+
+    private sealed class LinkedInboundRow
+    {
+        public int      Id { get; set; }
+        public string   RequestNumber { get; set; } = string.Empty;
+        public string   SupplierName { get; set; } = string.Empty;
+        public string   Status { get; set; } = string.Empty;
+        public decimal  TotalAmount { get; set; }
+        public DateTime RequestDate { get; set; }
     }
 
     private sealed class LinkedPoRow

@@ -77,6 +77,17 @@ public interface IProcurementPlanRepository
     /// trước khi xóa dòng hàng để dựng lại được theo vật tư.
     /// </summary>
     Task<IReadOnlyList<PlanOrderLink>> GetOrderLinksForOrderAsync(int purchaseOrderId, CancellationToken ct = default);
+
+    /// <summary>Như <see cref="AddOrderLinkAsync"/>, cho một dòng phiếu nhập.</summary>
+    Task<int> AddInboundLinkAsync(int planItemId, int inboundRequestDetailId, decimal quantity, CancellationToken ct = default);
+
+    Task<IReadOnlyList<PlanOrderLink>> GetInboundLinksAsync(int inboundRequestId, CancellationToken ct = default);
+
+    /// <summary>Bỏ hẳn liên kết trước khi ghi lại các dòng của phiếu nháp.</summary>
+    Task<int> RemoveInboundLinksAsync(int inboundRequestId, CancellationToken ct = default);
+
+    /// <summary>Phiếu đã hủy chỉ giữ phần đã nhận, còn lại trả về kế hoạch. Gọi lặp lại vẫn đúng.</summary>
+    Task<int> SyncInboundLinksAsync(int inboundRequestId, CancellationToken ct = default);
 }
 
 /// <summary>Một liên kết dòng kế hoạch - dòng PO.</summary>

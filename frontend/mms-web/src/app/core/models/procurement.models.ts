@@ -102,6 +102,7 @@ export interface MonthlyPlanSuggestion {
   materialCode: string;
   materialName: string;
   uomCode: string;
+  supplierId: number | null;
   unitPrice: number;
   currentStock: number;
   minStockLevel: number;
@@ -168,6 +169,16 @@ export interface MonthlyPlanLinkedPo {
   orderDate: string;
 }
 
+export interface MonthlyPlanLinkedInbound {
+  id: number;
+  requestNumber: string;
+  supplierName: string;
+  status: string;
+  statusLabel: string;
+  totalAmount: number;
+  requestDate: string;
+}
+
 export interface MonthlyPlanDetail {
   id: number;
   planCode: string;
@@ -186,6 +197,7 @@ export interface MonthlyPlanDetail {
   createdAt: string;
   items: MonthlyPlanItem[];
   linkedOrders: MonthlyPlanLinkedPo[];
+  linkedInbounds: MonthlyPlanLinkedInbound[];
 }
 
 export interface MonthlyPlanItemInput {
