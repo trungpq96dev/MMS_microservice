@@ -117,6 +117,10 @@ public sealed class NotificationAndReportingTests(ServicesFixture fx)
             materialId = material, adjustmentType = "BudgetTopUp", departmentId = department, budgetPeriodId = 1, amount = 1_000_000, reason = "Cấp thêm"
         }));
 
+        // Test khác cũng điều chỉnh ngân sách trong cùng database, nên chỉ đếm phần tăng thêm.
+        Task<int> Adjustments() => fx.ScalarAsync(fx.RequisitionDb, "SELECT COUNT(1) FROM dbo.BudgetTransactions WHERE TransactionType = 'Adjustment'");
+        var before = await Adjustments();
+
         var good = (await TopUp(rows[0], 1)).GetProperty("id").GetInt32();
         var bad  = (await TopUp(rows[1], 8)).GetProperty("id").GetInt32(); // phòng 8 chưa được cấp ngân sách
 
@@ -126,7 +130,7 @@ public sealed class NotificationAndReportingTests(ServicesFixture fx)
             SELECT COUNT(1) FROM dbo.AccountingAdjustments a JOIN dbo.ReconciliationResults r ON r.Id = a.ReconciliationResultId
             WHERE a.Id = @bad AND a.FailedReason IS NOT NULL AND r.IsResolved = 0
             """, new { bad });
-        Assert.Equal(1, await fx.ScalarAsync(fx.RequisitionDb, "SELECT COUNT(1) FROM dbo.BudgetTransactions WHERE TransactionType = 'Adjustment'"));
+        Assert.Equal(1, await Adjustments() - before);
     }
 
     private static async Task<int> ReconciledBatchAsync(HttpClient accounting)
