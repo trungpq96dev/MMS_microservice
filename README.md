@@ -27,6 +27,8 @@ Angular ─► Gateway (YARP) ─┬─► Identity    ─ MMS_Identity
 | Reporting (5107) | Audit gom từ mọi service, dashboard | User |
 | Gateway (5100) | Định tuyến, giới hạn đăng nhập | |
 
+Tài liệu đầy đủ: [docs](docs/README.md).
+
 ## Chạy trên máy dev (không cần Docker)
 
 Cần .NET SDK 10+, Node 22+, SQL Server Express (`.\SQLEXPRESS`), Redis ở cổng 6379.
@@ -148,6 +150,7 @@ kubectl -n mms port-forward svc/web 8080:80
 3. Khai báo queue và event nó nghe trong `EventTopology`.
 4. Khởi động lại Identity/MasterData một lần với `MMS_Messaging__RepublishSnapshots=true` để service mới có dữ liệu ban đầu.
 5. Thêm route ở Gateway; menu Angular theo quyền của người dùng.
+6. Thêm service vào `SERVICES` trong `scripts/gen-detail-design.py` và viết file trong `docs/detail-design`.
 
 ## Chưa có
 
