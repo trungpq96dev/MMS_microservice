@@ -40,6 +40,7 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 6
           # Chờ Service ngừng gửi request mới rồi mới tắt, để cập nhật không rớt request.
+          # Phải dài hơn hẳn PooledConnectionLifetime của gateway (2 giây).
           lifecycle:
             preStop: { exec: { command: [sleep, '8'] } }
           resources:

@@ -9,7 +9,11 @@ builder.Host.UseSerilog((context, logger) => logger
     .Enrich.WithProperty("Service", "mms-gateway"));
 builder.AddMmsTelemetry("mms-gateway");
 
-builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+// Kết nối giữ sẵn vẫn trỏ vào pod cũ dù Service đã rút pod đó ra. Phải bỏ chúng sớm hơn hẳn 8 giây preStop
+// (deploy/k8s/base/api-patch.yaml), nếu không POST gửi đúng lúc pod tắt sẽ nhận 502.
+builder.Services.AddReverseProxy()
+    .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
+    .ConfigureHttpClient((_, handler) => handler.PooledConnectionLifetime = TimeSpan.FromSeconds(2));
 
 // Chặn dò mật khẩu ngay ở cửa. Tính theo IP, chỉ áp cho route login.
 var loginPerMinute = builder.Configuration.GetValue("RateLimit:LoginPerMinute", 20);
