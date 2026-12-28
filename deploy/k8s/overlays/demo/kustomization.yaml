@@ -1,0 +1,32 @@
+# kubectl apply -k deploy/k8s/overlays/demo   (tạo Secret mms-secrets trước, xem README)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mms
+resources: [namespace.yaml, ../../base, infra.yaml]
+# Đẩy ảnh lên registry thì thêm newName: registry.example.com/mms/<tên> vào từng dòng.
+images:
+  - { name: mms-microservices-identity, newTag: latest }
+  - { name: mms-microservices-masterdata, newTag: latest }
+  - { name: mms-microservices-requisition, newTag: latest }
+  - { name: mms-microservices-warehouse, newTag: latest }
+  - { name: mms-microservices-procurement, newTag: latest }
+  - { name: mms-microservices-notification, newTag: latest }
+  - { name: mms-microservices-reporting, newTag: latest }
+  - { name: mms-microservices-gateway, newTag: latest }
+  - { name: mms-microservices-web, newTag: latest }
+patches:
+  # Ảnh dựng tại chỗ (kind, minikube) không có registry để kéo về.
+  - target: { kind: Deployment, name: '(identity|masterdata|requisition|warehouse|procurement|notification|reporting|gateway|web)' }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+  # Tài khoản demo chỉ bật ở đây.
+  - target: { kind: Deployment, name: identity }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: MMS_DemoUsers__Enabled, value: 'true' }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: MMS_DemoUsers__DefaultPassword, valueFrom: { secretKeyRef: { name: mms-secrets, key: demo-password } } }

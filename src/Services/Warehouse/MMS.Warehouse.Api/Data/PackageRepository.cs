@@ -56,6 +56,14 @@ public sealed class PackageRepository : IPackageRepository
                 ExpectedQuantity = expectedQuantity,
             }, ct);
 
+    public async Task LockAsync(IEnumerable<int> packageIds, CancellationToken ct = default)
+    {
+        foreach (var id in packageIds.Distinct().Order())
+        {
+            await _uow.ExecuteScalarAsync<int?>("SELECT Id FROM dbo.Packages WITH (UPDLOCK, ROWLOCK) WHERE Id = @id;", new { id }, ct);
+        }
+    }
+
     public Task<int> ReduceQuantityAsync(
         int packageId, decimal expectedQuantity, decimal amount, DateTime now, CancellationToken ct = default) =>
         _uow.ExecuteScalarSpAsync<int>(

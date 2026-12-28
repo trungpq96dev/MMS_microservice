@@ -74,3 +74,51 @@ jobs:
           done
       - if: failure()
         run: docker compose logs --tail 100
+
+  # Triển khai lên cụm kind, rồi vừa tạo tải vừa cập nhật Warehouse và Requisition: sổ phải khớp, lỗi không quá 0,5%.
+  kubernetes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Build images
+        run: |
+          printf 'MSSQL_SA_PASSWORD=CiOnly#Pass2026\nRABBITMQ_PASSWORD=ci-only\nDEMO_PASSWORD=Ci@123456\n' > .env
+          mkdir -p secrets && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-key.pem
+          docker compose build
+          dotnet build tests/MMS.LoadTest --configuration Release
+      - name: Deploy
+        run: |
+          kind create cluster --wait 120s
+          kind load docker-image $(docker images --format '{{.Repository}}:{{.Tag}}' 'mms-microservices-*')
+          kubectl create namespace mms
+          kubectl -n mms create secret generic mms-secrets --from-literal=sql-password='CiOnly#Pass2026' \
+            --from-literal=rabbitmq-password=ci-only --from-literal=demo-password='Ci@123456' --from-file=jwt-key.pem=secrets/jwt-key.pem
+          kubectl apply -k deploy/k8s/overlays/demo
+          kubectl -n mms rollout status statefulset/db --timeout=300s
+          for d in identity masterdata requisition warehouse procurement notification reporting gateway web; do
+            kubectl -n mms rollout status deployment/$d --timeout=420s
+          done
+      - name: Load test during a rolling update
+        env: { MMS_LOAD_PASSWORD: Ci@123456 }
+        run: |
+          kubectl -n mms port-forward svc/web 8081:80 > /dev/null &
+          sleep 3
+          run() { dotnet tests/MMS.LoadTest/bin/Release/net10.0/MMS.LoadTest.dll --url http://localhost:8081 "$@"; }
+          run --readers 4 --writers 2 --seconds 20 | tee load.log
+          (sleep 10; kubectl -n mms rollout restart deployment/warehouse deployment/requisition) &
+          set -o pipefail
+          run --readers 4 --writers 2 --seconds 75 --max-error-percent 0.5 | tee -a load.log
+          kubectl -n mms rollout status deployment/warehouse --timeout=120s
+      - name: Load report
+        if: always()
+        run: |
+          [ -f load.log ] && { echo '```'; cat load.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          grep -E 'phiếu xuất xong|LỖI|SAI|LỆCH|Tỉ lệ lỗi' load.log | while read -r line; do echo "::notice title=load::$line"; done
+      - if: failure()
+        run: |
+          kubectl -n mms get pods --no-headers | while read -r line; do echo "::error title=pod::$line"; done
+          for p in $(kubectl -n mms get pods --no-headers | awk '{split($2,r,"/"); if (r[1]!=r[2]) print $1}' | head -5); do
+            echo "::error title=$p::$( (kubectl -n mms get events --field-selector involvedObject.name=$p | tail -3; kubectl -n mms logs $p --tail 6 --all-containers) 2>&1 | tr '\n' '|' | cut -c1-1500)"
+          done

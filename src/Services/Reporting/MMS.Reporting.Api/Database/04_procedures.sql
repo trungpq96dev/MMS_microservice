@@ -39,9 +39,12 @@ BEGIN
       AND (@ToUtc             IS NULL OR a.CreatedAt <  @ToUtc)
       AND (@TrimmedSearch     IS NULL OR a.Description LIKE @Like OR a.UserName LIKE @Like);
 
-    SELECT a.Id, a.UserId, a.UserName, a.Action, a.EntityType, a.EntityId,
-           a.OldValue, a.NewValue, a.DeviceId, a.IPAddress, a.Description,
-           a.CorrelationId, a.CreatedAt
+    /* Chon ma cua trang nay truoc, roi moi lay cot rong va bang phu cho dung so dong do.
+       Lam mot lan thi moi phieu trong bang deu phai join va sap xep, cham dan theo so phieu. */
+    DECLARE @Page TABLE (Ord INT IDENTITY(1,1) PRIMARY KEY, Id BIGINT NOT NULL);
+
+    INSERT INTO @Page (Id)
+    SELECT a.Id
     FROM dbo.AuditLogs a
     WHERE (@TrimmedEntityType IS NULL OR a.EntityType = @TrimmedEntityType)
       AND (@TrimmedEntityId   IS NULL OR a.EntityId   = @TrimmedEntityId)
@@ -61,6 +64,13 @@ BEGIN
         CASE WHEN @SortKey = N'username'   AND @SortDesc = 1 THEN a.UserName   END DESC,
         a.Id DESC
     OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
+
+    SELECT a.Id, a.UserId, a.UserName, a.Action, a.EntityType, a.EntityId,
+           a.OldValue, a.NewValue, a.DeviceId, a.IPAddress, a.Description,
+           a.CorrelationId, a.CreatedAt
+    FROM @Page p
+    JOIN dbo.AuditLogs a ON a.Id = p.Id
+    ORDER BY p.Ord;
 END
 GO
 

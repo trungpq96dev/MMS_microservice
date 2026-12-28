@@ -1,6 +1,6 @@
 # MMS Microservices
 
-Bản microservice của MMS. Đã xong **Phase 0–5**: nền tảng, Gateway, Identity,
+Bản microservice của MMS. Đã xong **Phase 0–6**: nền tảng, Gateway, Identity,
 MasterData, Requisition (yêu cầu xuất, duyệt, ngân sách) Warehouse (tồn kho, picking,
 nhận hàng, QR, đối chiếu SAP), Procurement (PR, PO, kế hoạch tháng, phiếu nhập), Notification (email) và
 Reporting (dashboard, audit).
@@ -104,6 +104,34 @@ phiếu nhập không còn có).
 - **Excel danh mục:** người dùng và vai trò ở Identity, sáu danh mục còn lại ở MasterData; gateway chia theo đường dẫn. Dòng vừa nạp được phát
   event như khi sửa tay. Phòng ban và người dùng tham chiếu chéo nhau: nạp phòng ban mới xong, chờ một giây rồi nạp người dùng.
 
+## Thử tải
+
+```powershell
+$env:MMS_LOAD_PASSWORD = '<mật khẩu tài khoản demo>'
+dotnet run -c Release --project tests/MMS.LoadTest -- --url http://localhost:5100 --readers 20 --writers 6 --seconds 30
+```
+
+Công cụ tạo phiếu và xuất kho thật, nên chỉ chạy trên database thử. Hết tải nó chờ event chạy xong rồi kiểm sổ: tồn phải giảm đúng số đã
+xuất, sổ kho và sổ ngân sách phải khớp. Sai một dòng là trả mã lỗi 1. Thêm `--max-p95 <ms>` và `--max-error-percent <số>` để đặt ngưỡng.
+
+## Chạy nhiều bản và Kubernetes
+
+Mọi service chạy được nhiều bản cùng lúc: dựng schema, gửi thư và dọn phiên có khóa; Inbox chặn xử lý trùng; đổi quyền có hiệu lực ở các bản
+khác sau tối đa 10 giây; Angular vào thẳng WebSocket nên không cần sticky session. Giao dịch bị SQL Server chọn làm nạn nhân deadlock tự chạy
+lại tối đa 3 lần, nên trong `ExecuteInTransactionAsync` không được sửa biến khai báo bên ngoài.
+
+```powershell
+kubectl create namespace mms
+kubectl -n mms create secret generic mms-secrets --from-literal=sql-password='...' --from-literal=rabbitmq-password='...' --from-literal=demo-password='...' --from-file=jwt-key.pem=secrets/jwt-key.pem
+kubectl apply -k deploy/k8s/overlays/demo
+kubectl -n mms port-forward svc/web 8080:80
+```
+
+- `deploy/k8s/base`: chín Deployment, không có hạ tầng. `overlays/demo` thêm SQL Server, Redis, RabbitMQ một bản và tài khoản demo, **chỉ để chạy thử**.
+- Môi trường thật: tạo overlay riêng, trỏ `mms-config` sang dịch vụ có dự phòng, dùng tài khoản SQL riêng thay cho `sa`.
+- Mất database thì pod bị rút khỏi Service chứ không khởi động lại (`/health` khác `/health/live`).
+- CI triển khai overlay này lên `kind` rồi cập nhật Warehouse và Requisition ngay giữa lúc có tải.
+
 ## Quy tắc
 
 1. Service không đọc database của service khác. Cần dữ liệu thì nghe event và giữ bản sao `*Replicas`.
@@ -125,4 +153,4 @@ phiếu nhập không còn có).
 
 - API `inventory/stock-inbound`: Angular không dùng, gateway trả 501 `NOT_MIGRATED`.
 - `FreezeInventory` của phiên kiểm kê chỉ được lưu, chưa chặn xuất nhập (bản gốc cũng vậy).
-- Thử tải, Kubernetes (Phase 6).
+- Môi trường thật: SQL Server, Redis, RabbitMQ có dự phòng và sao lưu; TLS/Ingress; gom log và cảnh báo.

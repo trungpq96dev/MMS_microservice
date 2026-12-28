@@ -197,4 +197,30 @@ public sealed class CrossServiceTests(ServicesFixture fx)
         await using var next = await locks.TryAcquireAsync("test-lock", ttl);
         Assert.NotNull(next);
     }
+
+    [Fact]
+    public async Task Hai_giao_dich_khoa_cheo_nhau_thi_ca_hai_van_xong()
+    {
+        var meet = new Barrier(2);
+
+        async Task Run(int first, int second)
+        {
+            await using var scope = fx.MasterData.Services.CreateAsyncScope();
+            var uow     = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var attempt = 0;
+
+            await uow.ExecuteInTransactionAsync(async ct =>
+            {
+                await uow.ExecuteAsync("UPDATE dbo.Suppliers SET UpdatedAt = SYSUTCDATETIME() WHERE Id = @first;", new { first }, ct);
+                if (++attempt == 1)
+                {
+                    await Task.Run(() => meet.SignalAndWait(TimeSpan.FromSeconds(20)), ct); // cả hai đã giữ khóa đầu tiên
+                }
+
+                return await uow.ExecuteAsync("UPDATE dbo.Suppliers SET UpdatedAt = SYSUTCDATETIME() WHERE Id = @second;", new { second }, ct);
+            });
+        }
+
+        await Task.WhenAll(Run(14, 15), Run(15, 14));
+    }
 }

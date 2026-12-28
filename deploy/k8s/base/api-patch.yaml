@@ -1,0 +1,47 @@
+# Áp cho mọi Deployment có nhãn tier=api.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654 # user "app" của ảnh .NET
+        fsGroup: 1654
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          envFrom: [{ configMapRef: { name: mms-config } }]
+          ports: [{ containerPort: 8080 }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          # Lần đầu còn dựng schema nên cho tới 5 phút.
+          startupProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          # Mất database thì rút khỏi Service, không khởi động lại: khởi động lại không cứu được database.
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health/live, port: 8080 }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # Chờ Service ngừng gửi request mới rồi mới tắt, để cập nhật không rớt request.
+          lifecycle:
+            preStop: { exec: { command: [sleep, '8'] } }
+          resources:
+            requests: { cpu: 50m, memory: 192Mi }
+            limits: { memory: 640Mi }

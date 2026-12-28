@@ -1,0 +1,269 @@
+# Bảy service nghiệp vụ. Phần giống nhau (health, tài nguyên, bảo mật) nằm ở api-patch.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity
+  labels: { app: identity, tier: api }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: identity } }
+  template:
+    metadata:
+      labels: { app: identity, tier: api }
+    spec:
+      containers:
+        - name: api
+          image: mms-microservices-identity
+          env:
+            # Kubernetes chỉ thay $(...) bằng biến khai trong env phía trên, không thay biến từ envFrom.
+            - name: SQL_HOST
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_HOST } }
+            - name: SQL_USER
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_USER } }
+            - name: SQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: sql-password } }
+            - name: MMS_Database__ConnectionString
+              value: Server=$(SQL_HOST);Database=MMS_Identity;User Id=$(SQL_USER);Password=$(SQL_PASSWORD);TrustServerCertificate=True;MultipleActiveResultSets=True
+            - name: MMS_Messaging__RabbitPassword
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: rabbitmq-password } }
+            - name: MMS_Jwt__PrivateKeyPath
+              value: /run/secrets/jwt/jwt-key.pem
+          volumeMounts:
+            - { name: jwt, mountPath: /run/secrets/jwt, readOnly: true }
+      volumes:
+        - name: jwt
+          secret:
+            secretName: mms-secrets
+            items: [{ key: jwt-key.pem, path: jwt-key.pem }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity
+spec:
+  selector: { app: identity }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: masterdata
+  labels: { app: masterdata, tier: api }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: masterdata } }
+  template:
+    metadata:
+      labels: { app: masterdata, tier: api }
+    spec:
+      containers:
+        - name: api
+          image: mms-microservices-masterdata
+          env:
+            # Kubernetes chỉ thay $(...) bằng biến khai trong env phía trên, không thay biến từ envFrom.
+            - name: SQL_HOST
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_HOST } }
+            - name: SQL_USER
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_USER } }
+            - name: SQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: sql-password } }
+            - name: MMS_Database__ConnectionString
+              value: Server=$(SQL_HOST);Database=MMS_MasterData;User Id=$(SQL_USER);Password=$(SQL_PASSWORD);TrustServerCertificate=True;MultipleActiveResultSets=True
+            - name: MMS_Messaging__RabbitPassword
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: rabbitmq-password } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: masterdata
+spec:
+  selector: { app: masterdata }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: requisition
+  labels: { app: requisition, tier: api }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: requisition } }
+  template:
+    metadata:
+      labels: { app: requisition, tier: api }
+    spec:
+      containers:
+        - name: api
+          image: mms-microservices-requisition
+          env:
+            # Kubernetes chỉ thay $(...) bằng biến khai trong env phía trên, không thay biến từ envFrom.
+            - name: SQL_HOST
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_HOST } }
+            - name: SQL_USER
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_USER } }
+            - name: SQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: sql-password } }
+            - name: MMS_Database__ConnectionString
+              value: Server=$(SQL_HOST);Database=MMS_Requisition;User Id=$(SQL_USER);Password=$(SQL_PASSWORD);TrustServerCertificate=True;MultipleActiveResultSets=True
+            - name: MMS_Messaging__RabbitPassword
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: rabbitmq-password } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: requisition
+spec:
+  selector: { app: requisition }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: warehouse
+  labels: { app: warehouse, tier: api }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: warehouse } }
+  template:
+    metadata:
+      labels: { app: warehouse, tier: api }
+    spec:
+      containers:
+        - name: api
+          image: mms-microservices-warehouse
+          env:
+            # Kubernetes chỉ thay $(...) bằng biến khai trong env phía trên, không thay biến từ envFrom.
+            - name: SQL_HOST
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_HOST } }
+            - name: SQL_USER
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_USER } }
+            - name: SQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: sql-password } }
+            - name: MMS_Database__ConnectionString
+              value: Server=$(SQL_HOST);Database=MMS_Warehouse;User Id=$(SQL_USER);Password=$(SQL_PASSWORD);TrustServerCertificate=True;MultipleActiveResultSets=True
+            - name: MMS_Messaging__RabbitPassword
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: rabbitmq-password } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: warehouse
+spec:
+  selector: { app: warehouse }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: procurement
+  labels: { app: procurement, tier: api }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: procurement } }
+  template:
+    metadata:
+      labels: { app: procurement, tier: api }
+    spec:
+      containers:
+        - name: api
+          image: mms-microservices-procurement
+          env:
+            # Kubernetes chỉ thay $(...) bằng biến khai trong env phía trên, không thay biến từ envFrom.
+            - name: SQL_HOST
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_HOST } }
+            - name: SQL_USER
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_USER } }
+            - name: SQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: sql-password } }
+            - name: MMS_Database__ConnectionString
+              value: Server=$(SQL_HOST);Database=MMS_Procurement;User Id=$(SQL_USER);Password=$(SQL_PASSWORD);TrustServerCertificate=True;MultipleActiveResultSets=True
+            - name: MMS_Messaging__RabbitPassword
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: rabbitmq-password } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: procurement
+spec:
+  selector: { app: procurement }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification
+  labels: { app: notification, tier: api }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: notification } }
+  template:
+    metadata:
+      labels: { app: notification, tier: api }
+    spec:
+      containers:
+        - name: api
+          image: mms-microservices-notification
+          env:
+            # Kubernetes chỉ thay $(...) bằng biến khai trong env phía trên, không thay biến từ envFrom.
+            - name: SQL_HOST
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_HOST } }
+            - name: SQL_USER
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_USER } }
+            - name: SQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: sql-password } }
+            - name: MMS_Database__ConnectionString
+              value: Server=$(SQL_HOST);Database=MMS_Notification;User Id=$(SQL_USER);Password=$(SQL_PASSWORD);TrustServerCertificate=True;MultipleActiveResultSets=True
+            - name: MMS_Messaging__RabbitPassword
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: rabbitmq-password } }
+            - { name: MMS_Mail__Enabled, value: 'true' }
+            - { name: MMS_Mail__Host, value: mailpit }
+            - { name: MMS_Mail__Port, value: '1025' }
+            - { name: MMS_Mail__FromAddress, value: mms-demo@mms.local }
+            - { name: MMS_Mail__AppBaseUrl, value: http://localhost:8080 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification
+spec:
+  selector: { app: notification }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reporting
+  labels: { app: reporting, tier: api }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: reporting } }
+  template:
+    metadata:
+      labels: { app: reporting, tier: api }
+    spec:
+      containers:
+        - name: api
+          image: mms-microservices-reporting
+          env:
+            # Kubernetes chỉ thay $(...) bằng biến khai trong env phía trên, không thay biến từ envFrom.
+            - name: SQL_HOST
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_HOST } }
+            - name: SQL_USER
+              valueFrom: { configMapKeyRef: { name: mms-config, key: SQL_USER } }
+            - name: SQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: sql-password } }
+            - name: MMS_Database__ConnectionString
+              value: Server=$(SQL_HOST);Database=MMS_Reporting;User Id=$(SQL_USER);Password=$(SQL_PASSWORD);TrustServerCertificate=True;MultipleActiveResultSets=True
+            - name: MMS_Messaging__RabbitPassword
+              valueFrom: { secretKeyRef: { name: mms-secrets, key: rabbitmq-password } }
+            - { name: MMS_Services__Warehouse, value: http://warehouse:8080 }
+            - { name: MMS_Services__Requisition, value: http://requisition:8080 }
+            - { name: MMS_Services__Notification, value: http://notification:8080 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reporting
+spec:
+  selector: { app: reporting }
+  ports: [{ port: 8080 }]

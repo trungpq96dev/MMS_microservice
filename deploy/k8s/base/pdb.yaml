@@ -1,0 +1,32 @@
+# Bảo trì node không được hạ hết các bản của một service cùng lúc.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: identity
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app: identity } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: requisition
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app: requisition } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: warehouse
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app: warehouse } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app: gateway } }

@@ -6,13 +6,18 @@ namespace MMS.Identity;
 /// </summary>
 public sealed class PermissionCacheStore
 {
-    private volatile IReadOnlyDictionary<string, HashSet<string>>? _byRoleCode;
+    // Invalidate chỉ tới được tiến trình vừa sửa quyền; các bản khác tự đọc lại sau tối đa 10 giây.
+    private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(10);
+    private volatile Entry? _entry;
 
-    public IReadOnlyDictionary<string, HashSet<string>>? Snapshot => _byRoleCode;
+    public IReadOnlyDictionary<string, HashSet<string>>? Snapshot =>
+        _entry is { } e && e.ExpiresAt > DateTime.UtcNow ? e.Map : null;
 
-    public void Set(IReadOnlyDictionary<string, HashSet<string>> map) => _byRoleCode = map;
+    public void Set(IReadOnlyDictionary<string, HashSet<string>> map) => _entry = new Entry(map, DateTime.UtcNow.Add(Ttl));
 
-    public void Invalidate() => _byRoleCode = null;
+    public void Invalidate() => _entry = null;
+
+    private sealed record Entry(IReadOnlyDictionary<string, HashSet<string>> Map, DateTime ExpiresAt);
 }
 
 /// <summary>Kiểm tra và trả về tập quyền động từ bảng dbo.Permissions / dbo.RolePermissions.</summary>

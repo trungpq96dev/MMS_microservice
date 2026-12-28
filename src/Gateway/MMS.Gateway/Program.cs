@@ -28,6 +28,7 @@ app.UseSerilogRequestLogging();
 app.UseRateLimiter();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
 app.MapReverseProxy();
 
 // Phần chưa tách sang service: trả lỗi rõ ràng thay vì 404 mơ hồ.

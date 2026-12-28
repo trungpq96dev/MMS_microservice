@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels: { app: gateway, tier: api }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: gateway } }
+  template:
+    metadata:
+      labels: { app: gateway, tier: api }
+    spec:
+      containers:
+        - name: api
+          image: mms-microservices-gateway
+          env:
+            - { name: MMS_ReverseProxy__Clusters__identity__Destinations__d1__Address, value: 'http://identity:8080/' }
+            - { name: MMS_ReverseProxy__Clusters__masterdata__Destinations__d1__Address, value: 'http://masterdata:8080/' }
+            - { name: MMS_ReverseProxy__Clusters__requisition__Destinations__d1__Address, value: 'http://requisition:8080/' }
+            - { name: MMS_ReverseProxy__Clusters__warehouse__Destinations__d1__Address, value: 'http://warehouse:8080/' }
+            - { name: MMS_ReverseProxy__Clusters__procurement__Destinations__d1__Address, value: 'http://procurement:8080/' }
+            - { name: MMS_ReverseProxy__Clusters__notification__Destinations__d1__Address, value: 'http://notification:8080/' }
+            - { name: MMS_ReverseProxy__Clusters__reporting__Destinations__d1__Address, value: 'http://reporting:8080/' }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway # nginx trong ảnh web trỏ tới đúng tên này
+spec:
+  selector: { app: gateway }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels: { app: web }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: web } }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: web
+          image: mms-microservices-web
+          ports: [{ containerPort: 80 }]
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 5
+          lifecycle:
+            preStop: { exec: { command: [sleep, '8'] } }
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: { app: web }
+  ports: [{ port: 80 }]

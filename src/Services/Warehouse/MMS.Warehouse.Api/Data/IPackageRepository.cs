@@ -2,6 +2,9 @@ namespace MMS.Warehousing;
 
 public interface IPackageRepository
 {
+    /// <summary>Giữ khóa ghi các kiện tới hết transaction, theo thứ tự Id.</summary>
+    Task LockAsync(IEnumerable<int> packageIds, CancellationToken ct = default);
+
     Task<PagedResult<Package>> SearchAsync(
         PagedQuery query, int? materialId, int? warehouseId, string? status, CancellationToken ct = default);
 

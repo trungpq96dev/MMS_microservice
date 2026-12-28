@@ -11,6 +11,9 @@ namespace MMS.BuildingBlocks;
 /// </summary>
 public sealed class UnitOfWork : IUnitOfWork
 {
+    private const int DeadlockVictim = 1205;
+    private const int MaxAttempts    = 3;
+
     private readonly SqlConnection _connection;
     private SqlTransaction? _transaction;
     private bool _disposed;
@@ -120,18 +123,30 @@ public sealed class UnitOfWork : IUnitOfWork
             return await action(cancellationToken);
         }
 
-        await BeginTransactionAsync(isolationLevel, cancellationToken);
+        var affectedBefore = AffectedRows;
 
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            var result = await action(cancellationToken);
-            await CommitAsync(cancellationToken);
-            return result;
-        }
-        catch
-        {
-            await RollbackAsync(CancellationToken.None);
-            throw;
+            await BeginTransactionAsync(isolationLevel, cancellationToken);
+
+            try
+            {
+                var result = await action(cancellationToken);
+                await CommitAsync(cancellationToken);
+                return result;
+            }
+            catch (SqlException ex) when (ex.Number == DeadlockVictim && attempt < MaxAttempts)
+            {
+                // SQL Server đã hủy cả transaction nên chạy lại từ đầu là an toàn. Chờ lệch nhau để không khóa chéo lần nữa.
+                await RollbackAsync(CancellationToken.None);
+                _affectedRows = affectedBefore;
+                await Task.Delay(Random.Shared.Next(20, 100) * attempt, cancellationToken);
+            }
+            catch
+            {
+                await RollbackAsync(CancellationToken.None);
+                throw;
+            }
         }
     }
 

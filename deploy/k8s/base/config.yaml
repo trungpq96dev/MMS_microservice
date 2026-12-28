@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mms-config
+data:
+  SQL_HOST: db
+  SQL_USER: sa
+  MMS_Redis__Enabled: 'true'
+  MMS_Redis__ConnectionString: redis:6379
+  MMS_Messaging__Transport: RabbitMq
+  MMS_Messaging__RabbitHost: rabbitmq
+  MMS_Messaging__RabbitUserName: mms
+  MMS_Jwt__MetadataAddress: http://identity:8080/.well-known/openid-configuration

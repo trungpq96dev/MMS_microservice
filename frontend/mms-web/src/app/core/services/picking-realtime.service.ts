@@ -3,6 +3,7 @@ import {
   HubConnection,
   HubConnectionBuilder,
   HubConnectionState,
+  HttpTransportType,
   LogLevel,
 } from '@microsoft/signalr';
 import { environment } from '../../../environments/environment';
@@ -85,7 +86,12 @@ export class PickingRealtimeService {
   private async startCore(): Promise<void> {
     if (!this.connection) {
       const connection = new HubConnectionBuilder()
-        .withUrl(this.hubUrl(), { accessTokenFactory: () => this.auth.accessToken ?? '' })
+        // Vào thẳng WebSocket: bước negotiate là request riêng, chạy nhiều bản Warehouse thì nó có thể rơi vào bản khác.
+        .withUrl(this.hubUrl(), {
+          accessTokenFactory: () => this.auth.accessToken ?? '',
+          skipNegotiation: true,
+          transport: HttpTransportType.WebSockets,
+        })
         .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
         .configureLogging(LogLevel.Warning)
         .build();

@@ -1336,38 +1336,14 @@ BEGIN
                  AND (m.MaterialCode LIKE @MaterialLike OR m.MaterialName LIKE @MaterialLike)
            ));
 
-    SELECT ir.Id, ir.RequestNumber,
-           u.FullName  AS RequesterFullName,
-           d.Code      AS DepartmentCode,
-           d.Name      AS DepartmentName,
-           w.Code      AS WarehouseCode,
-           ir.RequestDate, ir.Purpose, ir.ApprovalStatus, ir.FulfillmentStatus,
-           ir.TotalAmount, ir.BudgetAmount,
-           (SELECT COUNT(1) FROM dbo.IssueRequestDetails det WHERE det.IssueRequestId = ir.Id) AS LineCount,
-           COALESCE(al.UserName, mgr.UserName, la.ApproverUserName) AS LeaderUserName,
-           COALESCE(al.FullName, mgr.FullName, laU.FullName)        AS LeaderFullName,
-           la.CreatedAt                                             AS LeaderApprovedAt,
-           ga.CreatedAt                                             AS GpsApprovedAt,
-           ga.Decision                                              AS GpsDecision
+    /* Chon ma cua trang nay truoc, roi moi lay cot rong va bang phu cho dung so dong do.
+       Lam mot lan thi moi phieu trong bang deu phai join va sap xep, cham dan theo so phieu. */
+    DECLARE @Page TABLE (Ord INT IDENTITY(1,1) PRIMARY KEY, Id INT NOT NULL);
+
+    INSERT INTO @Page (Id)
+    SELECT ir.Id
     FROM dbo.IssueRequests ir
-    JOIN dbo.UserReplicas       u   ON u.Id   = ir.RequesterUserId
-    JOIN dbo.DepartmentReplicas d   ON d.Id   = ir.DepartmentId
-    JOIN dbo.WarehouseReplicas  w   ON w.Id   = ir.WarehouseId
-    LEFT JOIN dbo.UserReplicas  al  ON al.Id  = ir.AssignedLeaderUserId
-    LEFT JOIN dbo.UserReplicas  mgr ON mgr.Id = d.ManagerUserId
-    OUTER APPLY (
-        SELECT TOP 1 a.ApproverUserName, a.ApproverUserId, a.CreatedAt
-        FROM dbo.IssueApprovals a
-        WHERE a.IssueRequestId = ir.Id AND a.ApprovalLevel = N'Leader'
-        ORDER BY a.Id DESC
-    ) la
-    LEFT JOIN dbo.UserReplicas laU ON laU.Id = la.ApproverUserId
-    OUTER APPLY (
-        SELECT TOP 1 a.CreatedAt, a.Decision
-        FROM dbo.IssueApprovals a
-        WHERE a.IssueRequestId = ir.Id AND a.ApprovalLevel = N'GPS'
-        ORDER BY a.Id DESC
-    ) ga
+    JOIN dbo.UserReplicas u ON u.Id = ir.RequesterUserId
     WHERE (@WarehouseId       IS NULL OR ir.WarehouseId       = @WarehouseId)
       AND (@RequesterUserId   IS NULL OR ir.RequesterUserId   = @RequesterUserId)
       AND (@ApprovalStatus    IS NULL OR ir.ApprovalStatus    = @ApprovalStatus)
@@ -1417,6 +1393,41 @@ BEGIN
         CASE WHEN @SortKey = N'createdat'      AND @SortDesc = 1 THEN ir.CreatedAt      END DESC,
         ir.Id DESC
     OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
+
+    SELECT ir.Id, ir.RequestNumber,
+           u.FullName  AS RequesterFullName,
+           d.Code      AS DepartmentCode,
+           d.Name      AS DepartmentName,
+           w.Code      AS WarehouseCode,
+           ir.RequestDate, ir.Purpose, ir.ApprovalStatus, ir.FulfillmentStatus,
+           ir.TotalAmount, ir.BudgetAmount,
+           (SELECT COUNT(1) FROM dbo.IssueRequestDetails det WHERE det.IssueRequestId = ir.Id) AS LineCount,
+           COALESCE(al.UserName, mgr.UserName, la.ApproverUserName) AS LeaderUserName,
+           COALESCE(al.FullName, mgr.FullName, laU.FullName)        AS LeaderFullName,
+           la.CreatedAt                                             AS LeaderApprovedAt,
+           ga.CreatedAt                                             AS GpsApprovedAt,
+           ga.Decision                                              AS GpsDecision
+    FROM @Page p
+    JOIN dbo.IssueRequests ir ON ir.Id = p.Id
+    JOIN dbo.UserReplicas       u   ON u.Id   = ir.RequesterUserId
+    JOIN dbo.DepartmentReplicas d   ON d.Id   = ir.DepartmentId
+    JOIN dbo.WarehouseReplicas  w   ON w.Id   = ir.WarehouseId
+    LEFT JOIN dbo.UserReplicas  al  ON al.Id  = ir.AssignedLeaderUserId
+    LEFT JOIN dbo.UserReplicas  mgr ON mgr.Id = d.ManagerUserId
+    OUTER APPLY (
+        SELECT TOP 1 a.ApproverUserName, a.ApproverUserId, a.CreatedAt
+        FROM dbo.IssueApprovals a
+        WHERE a.IssueRequestId = ir.Id AND a.ApprovalLevel = N'Leader'
+        ORDER BY a.Id DESC
+    ) la
+    LEFT JOIN dbo.UserReplicas laU ON laU.Id = la.ApproverUserId
+    OUTER APPLY (
+        SELECT TOP 1 a.CreatedAt, a.Decision
+        FROM dbo.IssueApprovals a
+        WHERE a.IssueRequestId = ir.Id AND a.ApprovalLevel = N'GPS'
+        ORDER BY a.Id DESC
+    ) ga
+    ORDER BY p.Ord;
 END
 GO
 

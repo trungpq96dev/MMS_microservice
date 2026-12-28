@@ -1087,11 +1087,16 @@ public sealed class PickingService
 
             transaction.Id = await _picking.InsertTransactionAsync(transaction, innerCt);
 
+            // Khóa kiện trước, lô sau: lúc quét cũng theo thứ tự này (kiện, rồi khóa ngoại sang lô).
+            // Làm ngược lại thì một người quét và một người hoàn tất trên cùng lô khóa chéo nhau.
+            await _packages.LockAsync(scans.Select(s => s.PackageId).OfType<int>(), innerCt);
+
             decimal totalQuantity = 0;
             decimal totalAmount   = 0;
             decimal issuedBudget  = 0;
 
-            foreach (var detail in request.Details)
+            // Cùng thứ tự vật tư giữa các phiếu để hai phiếu nhiều dòng không khóa chéo nhau.
+            foreach (var detail in request.Details.OrderBy(d => d.MaterialId))
             {
                 var quantity = scannedByDetail.GetValueOrDefault(detail.Id, 0);
 
