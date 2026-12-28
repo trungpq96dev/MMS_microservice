@@ -19,16 +19,20 @@ public sealed class DynamicPermissionRequirement : IAuthorizationRequirement
 }
 
 /// <summary>
-/// Cung cấp AuthorizationPolicy động cho cả các constant trong Policies.* lẫn Permission.Code trực tiếp
+/// Cung cấp AuthorizationPolicy động cho cả policy mà service khai trong Common/Policies.cs lẫn Permission.Code trực tiếp
 /// (ví dụ "Materials.Import", "Suppliers.Create") mà không cần hardcode danh sách Role.
 /// </summary>
 public sealed class DynamicPermissionPolicyProvider : IAuthorizationPolicyProvider
 {
     private readonly DefaultAuthorizationPolicyProvider _fallback;
+    private readonly Dictionary<string, string[]> _permissions;
 
-    public DynamicPermissionPolicyProvider(IOptions<AuthorizationOptions> options)
+    public DynamicPermissionPolicyProvider(
+        IOptions<AuthorizationOptions> options, IEnumerable<PolicyPermissionMap> maps)
     {
-        _fallback = new DefaultAuthorizationPolicyProvider(options);
+        _fallback    = new DefaultAuthorizationPolicyProvider(options);
+        _permissions = maps.SelectMany(m => m.Policies)
+            .ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
     }
 
     public Task<AuthorizationPolicy> GetDefaultPolicyAsync() => _fallback.GetDefaultPolicyAsync();
@@ -37,7 +41,7 @@ public sealed class DynamicPermissionPolicyProvider : IAuthorizationPolicyProvid
 
     public Task<AuthorizationPolicy?> GetPolicyAsync(string policyName)
     {
-        if (Policies.PolicyPermissions.TryGetValue(policyName, out var mappedPermissions))
+        if (_permissions.TryGetValue(policyName, out var mappedPermissions))
         {
             var policy = new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()

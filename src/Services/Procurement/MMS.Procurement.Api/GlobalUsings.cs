@@ -1,2 +1,9 @@
 global using MMS.BuildingBlocks;
 global using MMS.Contracts;
+global using MMS.Procurement.Common;
+global using MMS.Procurement.Features.InboundRequests;
+global using MMS.Procurement.Features.MonthlyPlans;
+global using MMS.Procurement.Features.PurchaseOrders;
+global using MMS.Procurement.Features.PurchaseRequests;
+global using MMS.Procurement.Messaging;
+global using MMS.Procurement.Replicas;

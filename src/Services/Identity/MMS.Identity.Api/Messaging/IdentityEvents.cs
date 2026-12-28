@@ -1,4 +1,4 @@
-namespace MMS.Identity;
+namespace MMS.Identity.Messaging;
 
 /// <summary>
 /// Đọc trạng thái hiện tại rồi xếp vào Outbox, trong transaction của nơi gọi.

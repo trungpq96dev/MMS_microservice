@@ -118,11 +118,14 @@ def camel(name):
     return name[:n].lower() + name[n:]
 
 
-policies_cs = read(SRC / "BuildingBlocks/MMS.BuildingBlocks/Security/Policies.cs")
-POLICY = dict(re.findall(r'const string (\w+)\s*=\s*"([^"]+)"', policies_cs))
-perm_part = policies_cs[policies_cs.index("PolicyPermissions ="):]
-PERMS = {POLICY[k]: re.findall(r'"([^"]+)"', v) for k, v in re.findall(r"\[(\w+)\]\s*=\s*\[([^\]]*)\]", perm_part)}
-ERRORS = dict(re.findall(r'const string (\w+)\s*=\s*"([A-Z_]+)"', read(SRC / "BuildingBlocks/MMS.BuildingBlocks/Domain/ErrorCodes.cs")))
+POLICY, PERMS = {}, {}
+for f in sorted(SRC.glob("Services/*/*/Common/Policies.cs")):
+    names = dict(re.findall(r'const string (\w+)\s*=\s*"([^"]+)"', read(f)))
+    POLICY.update(names)
+    PERMS.update((names[k], re.findall(r'"([^"]+)"', v)) for k, v in re.findall(r"\[(\w+)\]\s*=\s*\[([^\]]*)\]", read(f)))
+ERRORS = {}
+for f in [SRC / "BuildingBlocks/MMS.BuildingBlocks/Domain/ErrorCodes.cs", *SRC.glob("Services/*/*/Common/*Errors.cs")]:
+    ERRORS.update(re.findall(r'const string (\w+)\s*=\s*"([A-Z_]+)"', read(f)))
 
 seed = read(SRC / "Services/Identity/MMS.Identity.Api/Database/05_seed.sql")
 part = lambda table: seed[seed.index(f"INSERT INTO dbo.[{table}]"):].split("\nEND", 1)[0]
@@ -346,7 +349,7 @@ class Service:
             except ValueError:
                 continue
             args = text[a + 1:b - 1]
-            code = re.search(r"ErrorCodes\.(\w+)", args)
+            code = re.search(r"\b(?:ErrorCodes|\w+Errors)\.(\w+)", args)
             code = ERRORS[code.group(1)] if code else DEFAULT_CODE.get(m.group(1), "BUSINESS_RULE")
             if m.group(1) == "NotFound" and "AuditEntityTypes" in args:
                 message = "Không tìm thấy bản ghi"

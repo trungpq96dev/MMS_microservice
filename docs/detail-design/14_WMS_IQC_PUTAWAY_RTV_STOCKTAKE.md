@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Service | `src/Services/Warehouse/MMS.Warehouse.Api`, thư mục `Operations/` |
+| Service | `src/Services/Warehouse/MMS.Warehouse.Api`, thư mục `Features/Quality/`, `Features/Stocktakes/`, `Features/VendorReturns/` |
 | Màn hình | `frontend/mms-web/src/app/features/inbound/iqc-queue`, `inbound/putaway`, `inbound/vendor-returns`, `warehouse/stocktake` |
 | Test | `WarehouseOperationsTests` |
 

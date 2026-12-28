@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace MMS.MasterData;
+namespace MMS.MasterData.Messaging;
 
 /// <summary>Đọc trạng thái hiện tại rồi xếp vào Outbox, trong transaction của nơi gọi.</summary>
 public sealed class MasterDataEvents(IUnitOfWork uow, IOutbox outbox)

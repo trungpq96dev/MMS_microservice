@@ -6,9 +6,9 @@
 
 | Thư mục | Chứa gì |
 |---|---|
-| `src/Contracts/MMS.Contracts` | Event và sơ đồ ai nghe gì. Thứ duy nhất các service dùng chung về nghiệp vụ |
+| `src/Contracts/MMS.Contracts` | Event, sơ đồ ai nghe gì, tên vai trò và tên hành động audit. Thứ duy nhất các service dùng chung về nghiệp vụ |
 | `src/BuildingBlocks` | Khung kỹ thuật: transaction, Outbox, Inbox, bảo mật, cache, khóa, audit, Excel |
-| `src/Services/<Tên>` | Một service: `Controllers`, `Services`, `Data`, `Domain`, `Messaging`, `Database` |
+| `src/Services/<Tên>` | Một service, chia theo nghiệp vụ; xem [README, mục Cấu trúc code](../../README.md#cấu-trúc-code) |
 | `src/Gateway` | Định tuyến YARP |
 | `frontend/mms-web` | Angular |
 | `tests` | `MMS.IntegrationTests`, `MMS.LoadTest` |

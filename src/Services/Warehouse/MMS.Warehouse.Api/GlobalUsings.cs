@@ -1,2 +1,14 @@
 global using MMS.BuildingBlocks;
 global using MMS.Contracts;
+global using MMS.Warehouse.Common;
+global using MMS.Warehouse.Features.Dashboard;
+global using MMS.Warehouse.Features.Inventory;
+global using MMS.Warehouse.Features.Picking;
+global using MMS.Warehouse.Features.QrCodes;
+global using MMS.Warehouse.Features.Quality;
+global using MMS.Warehouse.Features.Receiving;
+global using MMS.Warehouse.Features.Sap;
+global using MMS.Warehouse.Features.Stocktakes;
+global using MMS.Warehouse.Features.VendorReturns;
+global using MMS.Warehouse.Messaging;
+global using MMS.Warehouse.Replicas;

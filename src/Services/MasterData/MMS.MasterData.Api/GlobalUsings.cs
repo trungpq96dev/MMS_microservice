@@ -1,2 +1,14 @@
 global using MMS.BuildingBlocks;
 global using MMS.Contracts;
+global using MMS.MasterData.Common;
+global using MMS.MasterData.Features.Categories;
+global using MMS.MasterData.Features.Departments;
+global using MMS.MasterData.Features.Excel;
+global using MMS.MasterData.Features.Lookups;
+global using MMS.MasterData.Features.Materials;
+global using MMS.MasterData.Features.ShortageReasons;
+global using MMS.MasterData.Features.Suppliers;
+global using MMS.MasterData.Features.Units;
+global using MMS.MasterData.Features.Warehouses;
+global using MMS.MasterData.Messaging;
+global using MMS.MasterData.Replicas;

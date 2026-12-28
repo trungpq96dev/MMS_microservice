@@ -1,4 +1,4 @@
-namespace MMS.Requisition;
+namespace MMS.Requisition.Messaging;
 
 /// <summary>Phản ứng với những gì xảy ra ở kho: tiến độ, xuất hàng, trả lời hủy.</summary>
 public sealed class IssueFulfillment(

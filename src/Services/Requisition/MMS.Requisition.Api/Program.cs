@@ -1,8 +1,8 @@
-using MMS.Requisition;
 
 var builder  = WebApplication.CreateBuilder(args).AddMmsService("mms-requisition");
 var services = builder.Services;
 
+services.AddSingleton(Policies.Permissions);
 services.AddReplicatedPermissions();
 services.AddReplica<UserChanged>("dbo.UserReplicas");
 services.AddReplica<DepartmentChanged>("dbo.DepartmentReplicas");

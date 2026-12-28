@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Service | `src/Services/Warehouse/MMS.Warehouse.Api`, thư mục `Sap/` |
+| Service | `src/Services/Warehouse/MMS.Warehouse.Api`, thư mục `Features/Sap/` |
 | Màn hình | `frontend/mms-web/src/app/features/system/sap` |
 | Test | `NotificationAndReportingTests` (bổ sung ngân sách), `BusinessRuleTests` FIN-02 tới FIN-04 |
 

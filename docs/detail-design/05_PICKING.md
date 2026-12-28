@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Service | `src/Services/Warehouse/MMS.Warehouse.Api`, cổng dev 5104; lớp `PickingService` |
+| Service | `src/Services/Warehouse/MMS.Warehouse.Api`, cổng dev 5104; thư mục `Features/Picking/` |
 | Màn hình | `frontend/mms-web/src/app/features/outbound/`: Picking (PC), Picking (Tablet), Barcode Picking |
 | Kênh trực tiếp | SignalR `/hubs/picking` |
 | Test | `IssueFlowTests`, `BusinessRuleTests` PICK-01 tới PICK-07 |

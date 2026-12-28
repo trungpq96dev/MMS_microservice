@@ -1,2 +1,9 @@
 global using MMS.BuildingBlocks;
 global using MMS.Contracts;
+global using MMS.Requisition.Common;
+global using MMS.Requisition.Features.ApprovalRules;
+global using MMS.Requisition.Features.Budgets;
+global using MMS.Requisition.Features.Dashboard;
+global using MMS.Requisition.Features.IssueRequests;
+global using MMS.Requisition.Messaging;
+global using MMS.Requisition.Replicas;

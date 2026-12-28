@@ -1,4 +1,4 @@
-namespace MMS.Warehousing;
+namespace MMS.Warehouse.Messaging;
 
 /// <summary>Nhận lệnh từ Requisition: mở lệnh lấy hàng và trả lời yêu cầu hủy.</summary>
 public sealed class PickOrderHandlers(

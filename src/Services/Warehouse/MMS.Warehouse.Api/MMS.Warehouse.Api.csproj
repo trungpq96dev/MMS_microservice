@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <RootNamespace>MMS.Warehousing</RootNamespace>
+    <RootNamespace>MMS.Warehouse</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\MMS.BuildingBlocks\MMS.BuildingBlocks.csproj" />

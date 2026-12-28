@@ -1,4 +1,4 @@
-namespace MMS.Requisition;
+namespace MMS.Requisition.Messaging;
 
 /// <summary>Ghi khoản bổ sung ngân sách do kế toán duyệt khi đối chiếu SAP, rồi báo lại kết quả.</summary>
 public sealed class BudgetTopUpHandler(BudgetService budget, IOutbox outbox, MessageActor actor)

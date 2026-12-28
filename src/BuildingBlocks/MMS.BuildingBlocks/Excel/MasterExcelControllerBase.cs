@@ -12,6 +12,9 @@ namespace MMS.BuildingBlocks;
 public abstract class MasterExcelControllerBase(MasterExcelServiceBase excel, IAuthorizationService authorization)
     : ApiControllerBase
 {
+    private const string ReadPolicy  = "MasterData.Read";
+    private const string WritePolicy = "MasterData.Write";
+
     private const long MaxUploadBytes = 10 * 1024 * 1024;
 
     private static readonly HashSet<string> Known = new(StringComparer.OrdinalIgnoreCase)
@@ -20,7 +23,7 @@ public abstract class MasterExcelControllerBase(MasterExcelServiceBase excel, IA
     [HttpGet("{entity}/export")]
     public async Task<IActionResult> ExportAsync(string entity, CancellationToken ct)
     {
-        if (!await AllowedAsync(entity, "Export", Policies.MasterDataRead))
+        if (!await AllowedAsync(entity, "Export", ReadPolicy))
         {
             return Forbid();
         }
@@ -33,7 +36,7 @@ public abstract class MasterExcelControllerBase(MasterExcelServiceBase excel, IA
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<MasterImportResultDto>> ImportAsync(string entity, IFormFile? file, CancellationToken ct)
     {
-        if (!await AllowedAsync(entity, "Import", Policies.MasterDataWrite))
+        if (!await AllowedAsync(entity, "Import", WritePolicy))
         {
             return Forbid();
         }

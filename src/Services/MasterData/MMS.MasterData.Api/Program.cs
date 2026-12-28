@@ -1,21 +1,28 @@
-using MMS.MasterData;
 
 var builder  = WebApplication.CreateBuilder(args).AddMmsService("mms-masterdata");
 var services = builder.Services;
 
+services.AddSingleton(Policies.Permissions);
 services.AddReplicatedPermissions();
 
 services.AddScoped<IDepartmentRepository, DepartmentRepository>();
 services.AddScoped<IWarehouseRepository, WarehouseRepository>();
 services.AddScoped<IMaterialRepository, MaterialRepository>();
-services.AddScoped<IMasterCatalogRepository, MasterCatalogRepository>();
+services.AddScoped<ISupplierRepository, SupplierRepository>();
+services.AddScoped<ICategoryRepository, CategoryRepository>();
+services.AddScoped<IUnitRepository, UnitRepository>();
+services.AddScoped<IShortageReasonRepository, ShortageReasonRepository>();
 services.AddScoped<ILookupRepository, LookupRepository>();
 services.AddScoped<IUserReplicaRepository, UserReplicaRepository>();
 
-services.AddScoped<OrganizationService>();
+services.AddScoped<DepartmentService>();
+services.AddScoped<WarehouseService>();
 services.AddScoped<MaterialService>();
 services.AddScoped<MaterialRoutingService>();
-services.AddScoped<MasterCatalogService>();
+services.AddScoped<SupplierService>();
+services.AddScoped<CategoryService>();
+services.AddScoped<UnitService>();
+services.AddScoped<ShortageReasonService>();
 services.AddScoped<LookupService>();
 
 services.AddScoped<MasterDataEvents>();

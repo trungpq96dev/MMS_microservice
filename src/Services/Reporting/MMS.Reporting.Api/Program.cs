@@ -1,8 +1,8 @@
-using MMS.Reporting;
 
 var builder  = WebApplication.CreateBuilder(args).AddMmsService("mms-reporting", ownsAudit: false);
 var services = builder.Services;
 
+services.AddSingleton(Policies.Permissions);
 services.AddReplicatedPermissions();
 services.AddReplica<UserChanged>("dbo.UserReplicas");
 services.AddEventHandler<AuditRecorded, AuditRecordedHandler>();

@@ -8,13 +8,13 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using MMS.BuildingBlocks;
-using MMS.Identity;
-using MMS.MasterData;
-using MMS.Notification;
-using MMS.Procurement;
-using MMS.Reporting;
-using MMS.Requisition;
-using MMS.Warehousing;
+using MMS.Identity.Features.Auth;
+using MMS.MasterData.Features.Materials;
+using MMS.Notification.Features.Emails;
+using MMS.Procurement.Features.PurchaseOrders;
+using MMS.Reporting.Features.Dashboard;
+using MMS.Requisition.Features.Budgets;
+using MMS.Warehouse.Features.Inventory;
 using Xunit;
 
 namespace MMS.IntegrationTests;
@@ -32,10 +32,10 @@ public sealed class ServicesFixture : IAsyncLifetime
         ?? @"Server=.\SQLEXPRESS;Integrated Security=True;TrustServerCertificate=True;MultipleActiveResultSets=True";
 
     public WebApplicationFactory<AuthService> Identity { get; private set; } = null!;
-    public WebApplicationFactory<OrganizationService> MasterData { get; private set; } = null!;
+    public WebApplicationFactory<MaterialService> MasterData { get; private set; } = null!;
 
     public WebApplicationFactory<BudgetService> Requisition { get; private set; } = null!;
-    public WebApplicationFactory<PickingService> Warehouse { get; private set; } = null!;
+    public WebApplicationFactory<InventoryService> Warehouse { get; private set; } = null!;
 
     public WebApplicationFactory<PurchaseOrderService> Procurement { get; private set; } = null!;
     public string ProcurementDb => $"MMS_Procurement_Test_{_suffix}";
@@ -61,9 +61,9 @@ public sealed class ServicesFixture : IAsyncLifetime
         });
         _ = Identity.Server;
 
-        MasterData  = Start<OrganizationService>(MasterDataDb, "mms.masterdata");
+        MasterData  = Start<MaterialService>(MasterDataDb, "mms.masterdata");
         Requisition = Start<BudgetService>(RequisitionDb, "mms.requisition");
-        Warehouse   = Start<PickingService>(WarehouseDb, "mms.warehouse");
+        Warehouse   = Start<InventoryService>(WarehouseDb, "mms.warehouse");
         Procurement = Start<PurchaseOrderService>(ProcurementDb, "mms.procurement");
         Notification = Start<EmailNotificationService>(NotificationDb, "mms.notification", b =>
         {

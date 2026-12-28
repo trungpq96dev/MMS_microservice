@@ -1,13 +1,12 @@
 using System.Text.Json;
-using MMS.Warehousing.Receiving;
 
-namespace MMS.Warehousing;
+namespace MMS.Warehouse.Messaging;
 
 /// <summary>Nhận đơn mua và phiếu nhập từ Procurement, trả lời yêu cầu hủy.</summary>
 public sealed class ReceivingHandlers(
     IUnitOfWork uow,
-    IPurchasingRepository orders,
-    IInboundRequestRepository inbounds,
+    IReceivingOrderRepository orders,
+    IInboundOrderRepository inbounds,
     IOutbox outbox,
     IAuditService audit,
     IDateTimeProvider clock,
@@ -129,13 +128,13 @@ public sealed class ReceivingHandlers(
             return await RememberAsync(e, ct);
         }
 
-        if (order.Status != PurchaseOrderStatuses.Sent || order.Details.Any(d => d.ReceivedQuantity > 0))
+        if (order.Status != ReceivingOrderStatuses.Sent || order.Details.Any(d => d.ReceivedQuantity > 0))
         {
             return "Goods have already been received for this order. Close it short instead.";
         }
 
         await orders.ChangeStatusAsync(
-            order.Id, PurchaseOrderStatuses.Sent, PurchaseOrderStatuses.Cancelled, clock.UtcNow, e.Reason, ct);
+            order.Id, ReceivingOrderStatuses.Sent, ReceivingOrderStatuses.Cancelled, clock.UtcNow, e.Reason, ct);
         return null;
     }
 
@@ -149,7 +148,7 @@ public sealed class ReceivingHandlers(
             return await RememberAsync(e, ct);
         }
 
-        if (request.ReceivingStatus == PurchaseOrderStatuses.Completed)
+        if (request.ReceivingStatus == ReceivingOrderStatuses.Completed)
         {
             return "Receiving has already been completed for this request.";
         }
@@ -157,7 +156,7 @@ public sealed class ReceivingHandlers(
         // Giữ nguyên lô và kiện đã nhận, chỉ bỏ kiện chưa về.
         await inbounds.CancelExpectedPackagesAsync(request.RequestNumber, ct);
         await inbounds.ChangeApprovalStatusAsync(
-            request.Id, request.ApprovalStatus, ApprovalStatuses.Cancelled, e.Reason, clock.UtcNow, ct);
+            request.Id, request.ApprovalStatus, InboundOrderStatuses.Cancelled, e.Reason, clock.UtcNow, ct);
         return null;
     }
 

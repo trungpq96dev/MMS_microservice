@@ -1,11 +1,8 @@
-using MMS.Warehousing;
-using MMS.Warehousing.Operations;
-using MMS.Warehousing.Receiving;
-using MMS.Warehousing.Sap;
 
 var builder  = WebApplication.CreateBuilder(args).AddMmsService("mms-warehouse");
 var services = builder.Services;
 
+services.AddSingleton(Policies.Permissions);
 services.AddReplicatedPermissions();
 services.AddReplica<UserChanged>("dbo.UserReplicas");
 services.AddReplica<DepartmentChanged>("dbo.DepartmentReplicas");
@@ -22,7 +19,8 @@ services.AddScoped<IPickingRepository, PickingRepository>();
 services.AddScoped<IInventoryRepository, InventoryRepository>();
 services.AddScoped<IInventoryAlertsRepository, InventoryAlertsRepository>();
 services.AddScoped<IPackageRepository, PackageRepository>();
-services.AddScoped<IQualityExceptionRepository, QualityExceptionRepository>();
+services.AddScoped<IPickingExceptionRepository, PickingExceptionRepository>();
+services.AddScoped<IReceivingDiscrepancyRepository, ReceivingDiscrepancyRepository>();
 services.AddScoped<IShortageReasonRepository, ShortageReasonRepository>();
 services.AddSingleton<IInventoryExcelExporter, ClosedXmlInventoryExcelExporter>();
 services.AddSingleton<IQrCodeGenerator, QrCodeGenerator>();
@@ -33,10 +31,14 @@ services.AddScoped<InventoryAlertsService>();
 services.AddScoped<PackageService>();
 services.AddScoped<PickOrderAccessPolicy>();
 services.AddScoped<LowStockDetector>();
-services.AddScoped<PickingService>();
+services.AddScoped<PickingSessionGuard>();
+services.AddScoped<PickingBoardService>();
+services.AddScoped<PickingSessionService>();
+services.AddScoped<PickingScanService>();
+services.AddScoped<IssueCompletionService>();
 
-services.AddScoped<IPurchasingRepository, PurchasingRepository>();
-services.AddScoped<IInboundRequestRepository, InboundRequestRepository>();
+services.AddScoped<IReceivingOrderRepository, ReceivingOrderRepository>();
+services.AddScoped<IInboundOrderRepository, InboundOrderRepository>();
 services.AddScoped<ReceivingService>();
 services.AddScoped<InboundReceivingService>();
 services.AddScoped<ReceivingDiscrepancyService>();

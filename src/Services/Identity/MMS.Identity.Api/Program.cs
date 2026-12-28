@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
-using MMS.Identity;
 
 var builder = WebApplication.CreateBuilder(args).AddMmsService("mms-identity");
 var services = builder.Services;
 
+services.AddSingleton(Policies.Permissions);
 services.AddOptions<JwtOptions>()
     .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
     .Validate(o => o.AccessTokenMinutes > 0 && o.RefreshTokenDays > 0, "Thời hạn token phải lớn hơn 0.")
@@ -28,7 +28,8 @@ services.AddSingleton<PermissionCacheStore>();
 services.AddScoped<DynamicPermissionService>();
 services.AddScoped<IPermissionChecker>(sp => sp.GetRequiredService<DynamicPermissionService>());
 services.AddScoped<AuthService>();
-services.AddScoped<UserManagementService>();
+services.AddScoped<UserService>();
+services.AddScoped<RoleService>();
 services.AddScoped<DemoUserSeeder>();
 
 services.AddScoped<IdentityEvents>();

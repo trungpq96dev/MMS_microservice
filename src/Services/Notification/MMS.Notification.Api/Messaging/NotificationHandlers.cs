@@ -1,4 +1,4 @@
-namespace MMS.Notification;
+namespace MMS.Notification.Messaging;
 
 /// <summary>Event nghiệp vụ → dòng email chờ gửi. Việc gửi do EmailQueueWorker làm, tách khỏi transaction này.</summary>
 public sealed class NotificationHandlers(EmailNotificationService emails, DirectoryRepository directory, MessageActor actor) :

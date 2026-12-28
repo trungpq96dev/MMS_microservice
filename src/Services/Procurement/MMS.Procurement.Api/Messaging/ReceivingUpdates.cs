@@ -1,10 +1,10 @@
-namespace MMS.Procurement;
+namespace MMS.Procurement.Messaging;
 
 /// <summary>Cập nhật đơn mua và phiếu nhập theo những gì kho báo về.</summary>
 public sealed class ReceivingUpdates(
-    IPurchasingRepository orders,
+    IPurchaseOrderRepository orders,
     IInboundRequestRepository inbounds,
-    IProcurementPlanRepository plans,
+    IMonthlyPlanRepository plans,
     IAuditService audit,
     IDateTimeProvider clock,
     MessageActor actor) :
@@ -59,7 +59,7 @@ public sealed class ReceivingUpdates(
                 ? await orders.ChangeStatusAsync(
                     e.DocumentId, PurchaseOrderStatuses.CancelRequested, PurchaseOrderStatuses.Cancelled, clock.UtcNow, e.Reason, ct)
                 : await inbounds.ChangeApprovalStatusAsync(
-                    e.DocumentId, PurchaseOrderStatuses.CancelRequested, ApprovalStatuses.Cancelled, e.Reason, clock.UtcNow, ct);
+                    e.DocumentId, PurchaseOrderStatuses.CancelRequested, InboundRequestStatuses.Cancelled, e.Reason, clock.UtcNow, ct);
 
             if (affected == 0)
             {

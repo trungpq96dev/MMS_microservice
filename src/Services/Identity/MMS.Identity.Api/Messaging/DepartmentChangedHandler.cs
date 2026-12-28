@@ -1,4 +1,4 @@
-namespace MMS.Identity;
+namespace MMS.Identity.Messaging;
 
 public sealed class DepartmentChangedHandler(IUnitOfWork uow) : IIntegrationEventHandler<DepartmentChanged>
 {

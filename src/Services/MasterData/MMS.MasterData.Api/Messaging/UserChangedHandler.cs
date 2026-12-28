@@ -1,4 +1,4 @@
-namespace MMS.MasterData;
+namespace MMS.MasterData.Messaging;
 
 public sealed class UserChangedHandler(IUnitOfWork uow, ICacheService cache) : IIntegrationEventHandler<UserChanged>
 {

@@ -1,8 +1,8 @@
-using MMS.Procurement;
 
 var builder  = WebApplication.CreateBuilder(args).AddMmsService("mms-procurement");
 var services = builder.Services;
 
+services.AddSingleton(Policies.Permissions);
 services.AddReplicatedPermissions();
 services.AddReplica<UserChanged>("dbo.UserReplicas");
 services.AddReplica<DepartmentChanged>("dbo.DepartmentReplicas");
@@ -19,9 +19,10 @@ services.AddScoped<IDepartmentRepository, DepartmentRepository>();
 services.AddScoped<IMaterialRepository, MaterialRepository>();
 services.AddScoped<IWarehouseRepository, WarehouseRepository>();
 services.AddScoped<ISupplierRepository, SupplierRepository>();
-services.AddScoped<IPurchasingRepository, PurchasingRepository>();
+services.AddScoped<IPurchaseOrderRepository, PurchaseOrderRepository>();
 services.AddScoped<IInboundRequestRepository, InboundRequestRepository>();
-services.AddScoped<IProcurementPlanRepository, ProcurementPlanRepository>();
+services.AddScoped<IPurchaseRequestRepository, PurchaseRequestRepository>();
+services.AddScoped<IMonthlyPlanRepository, MonthlyPlanRepository>();
 
 services.AddScoped<PurchaseOrderService>();
 services.AddScoped<PurchaseRequestService>();

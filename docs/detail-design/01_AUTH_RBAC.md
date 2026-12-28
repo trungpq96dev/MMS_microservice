@@ -38,7 +38,7 @@ Identity là nơi duy nhất giữ mật khẩu, khóa ký token và quyết đ�
 
 **Quyền**
 
-- Controller khai *policy*, mỗi policy tương ứng vài *mã quyền*; người dùng có một trong các mã đó là qua. Bản đồ nằm ở `Security/Policies.cs`.
+- Controller khai *policy*, mỗi policy tương ứng vài *mã quyền*; người dùng có một trong các mã đó là qua. Mỗi service tự khai bản đồ của mình ở `Common/Policies.cs`.
 - Admin luôn đủ quyền. Chỉ Admin gán được vai trò Admin, và không ai tự gỡ quyền Admin của mình qua file Excel.
 - Admin đổi quyền của vai trò thì `RolePermissionsChanged` đi tới mọi service. Bản chạy nhiều pod có cache 10 giây, nên chậm nhất khoảng 10 giây là có hiệu lực khắp nơi; người dùng không phải đăng nhập lại.
 - Khóa tài khoản chặn lần đăng nhập và lần làm mới kế tiếp. Access token đang có vẫn dùng được tới khi hết hạn, tối đa 60 phút.

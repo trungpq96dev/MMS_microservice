@@ -99,7 +99,7 @@ phiếu nhập không còn có).
 
 ## Nghiệp vụ kho và Excel danh mục
 
-- **IQC, put-away, kiểm kê, trả NCC** nằm trong Warehouse (`Operations/`), chung transaction với lô, số dư và sổ cái.
+- **IQC, put-away, kiểm kê, trả NCC** nằm trong Warehouse (`Features/Quality`, `Stocktakes`, `VendorReturns`), chung transaction với lô, số dư và sổ cái.
 - **Duyệt kiểm kê** áp phần chênh lệch vào lô, số dư và ghi sổ `Adjustment`. Đếm theo lô nên khi thiếu hàng, hệ thống không biết thùng nào mất:
   `inventory/reconciliation` báo `excessPackageLots` để người kho xử lý kiện.
 - **Xuất trả NCC** trừ tồn và ghi sổ `ReturnToVendor`. Hàng còn nằm trong kiện thì dòng trả phải có `packageId`.
@@ -143,9 +143,37 @@ kubectl -n mms port-forward svc/web 8080:80
 5. Chỉ Identity có khóa ký JWT (RS256). Service khác lấy khóa công khai từ `/.well-known`.
 6. Lỗi trả về dạng ProblemDetails kèm `code`, giống bản monolith.
 
+## Cấu trúc code
+
+Bảy service có cùng một khung. Tìm code theo nghiệp vụ, không theo loại lớp:
+
+```
+src/Services/<Tên>/MMS.<Tên>.Api/
+  Features/<Nghiệp vụ>/   controller, service, repository, DTO, entity của nghiệp vụ đó
+  Common/                 quyền (Policies.cs) và mã lỗi (<Tên>Errors.cs) của service
+  Messaging/              event nhận về và event phát đi
+  Replicas/               bản sao dữ liệu của service khác, chỉ đọc
+  Database/               script SQL, tự chạy khi khởi động
+  Program.cs
+```
+
+| Service | Nghiệp vụ trong `Features/` |
+|---|---|
+| Identity | `Auth`, `Excel`, `Roles`, `Users` |
+| MasterData | `Categories`, `Departments`, `Excel`, `Lookups`, `Materials`, `ShortageReasons`, `Suppliers`, `Units`, `Warehouses` |
+| Requisition | `ApprovalRules`, `Budgets`, `Dashboard`, `IssueRequests` |
+| Warehouse | `Dashboard`, `Inventory`, `Picking`, `QrCodes`, `Quality`, `Receiving`, `Sap`, `Stocktakes`, `VendorReturns` |
+| Procurement | `InboundRequests`, `MonthlyPlans`, `PurchaseOrders`, `PurchaseRequests` |
+| Notification | `Dashboard`, `Emails`, `Labels` |
+| Reporting | `Audit`, `Dashboard` |
+
+Namespace trùng đường dẫn thư mục. Warehouse giữ `PickOrder`, `ReceivingOrder`, `InboundOrder`: đó là bản của kho về phiếu xuất
+(Requisition), đơn mua và phiếu nhập (Procurement), không phải chứng từ gốc.
+
 ## Thêm một service
 
 1. Tạo project trong `src/Services`, gọi `AddMmsService(...)`, `AddReplicatedPermissions()`, `InitializeMmsServiceAsync()`, `UseMmsService()`.
+   Quyền khai ở `Common/Policies.cs`, đăng ký bằng `AddSingleton(Policies.Permissions)`.
 2. Đặt script vào `Database/` (gồm `02_messaging.sql` và `03_replicas.sql`); đăng ký bản sao bằng `AddReplica<TEvent>("dbo.XReplicas")`.
 3. Khai báo queue và event nó nghe trong `EventTopology`.
 4. Khởi động lại Identity/MasterData một lần với `MMS_Messaging__RepublishSnapshots=true` để service mới có dữ liệu ban đầu.

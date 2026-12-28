@@ -1,2 +1,10 @@
 global using MMS.BuildingBlocks;
 global using MMS.Contracts;
+global using MMS.Identity.Common;
+global using MMS.Identity.Features.Auth;
+global using MMS.Identity.Features.Excel;
+global using MMS.Identity.Features.Roles;
+global using MMS.Identity.Features.Users;
+global using MMS.Identity.Messaging;
+global using MMS.Identity.Replicas;
+global using MMS.Identity.Seeding;
