@@ -31,7 +31,10 @@ public sealed class InternalDashboardController(IUnitOfWork uow) : ControllerBas
             FROM dbo.DepartmentBudgets b
             JOIN dbo.DepartmentReplicas d ON d.Id = b.DepartmentId
             JOIN dbo.BudgetPeriods p      ON p.Id = b.BudgetPeriodId
-            WHERE p.Status = N'Open'
+            -- Kỳ năm sau có thể mở sẵn từ trước; chỉ lấy kỳ mới nhất đã bắt đầu.
+            WHERE p.Id = (SELECT TOP (1) Id FROM dbo.BudgetPeriods
+                          WHERE Status = N'Open' AND StartDate <= CAST(SYSUTCDATETIME() AS DATE)
+                          ORDER BY StartDate DESC)
             ORDER BY d.Code;
 
             SELECT TOP (@listSize) r.Id AS EntityId, r.RequestNumber AS Number, r.Purpose AS Title, r.ApprovalStatus AS Status,

@@ -16,6 +16,7 @@ public static class AuditEntityTypes
 
     public const string IssueRequest      = "IssueRequest";
     public const string DepartmentBudget  = "DepartmentBudget";
+    public const string BudgetPeriod      = "BudgetPeriod";
     public const string PickingSession    = "PickingSession";
     public const string IssueTransaction  = "IssueTransaction";
     public const string Package           = "Package";
@@ -49,6 +50,7 @@ public static class AuditEntityTypes
         Supplier             => "supplier",
         IssueRequest         => "issue request",
         DepartmentBudget     => "department budget",
+        BudgetPeriod         => "budget period",
         PickingSession       => "picking session",
         IssueTransaction     => "issue transaction",
         Package              => "package",

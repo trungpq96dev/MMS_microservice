@@ -446,6 +446,76 @@ public sealed class BudgetService
             ct: ct);
     }
 
+    /// <summary>
+    /// Mở kỳ ngân sách trọn một năm dương lịch và cấp ngân sách gốc cho từng phòng.
+    ///
+    /// Ngân sách gốc không ghi vào sổ cái, giống dữ liệu các kỳ trước: sổ cái chỉ
+    /// chứa phát sinh, và đối soát chỉ so phần phát sinh. Dấu vết nằm ở audit log.
+    /// </summary>
+    public Task<BudgetPeriodDto> OpenPeriodAsync(
+        OpenBudgetPeriodRequest request, CancellationToken ct = default) =>
+        _uow.ExecuteInTransactionAsync(async innerCt =>
+        {
+            var period = new BudgetPeriod
+            {
+                Code      = $"FY{request.Year:D4}",
+                Name      = $"Năm tài chính {request.Year:D4}",
+                StartDate = new DateOnly(request.Year, 1, 1),
+                EndDate   = new DateOnly(request.Year, 12, 31),
+            };
+
+            var periods = await _budgets.GetPeriodsForUpdateAsync(innerCt);
+
+            if (periods.Any(p => string.Equals(p.Code, period.Code, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new BusinessRuleException(
+                    ErrorCodes.DuplicateCode, $"Budget period {period.Code} already exists.");
+            }
+
+            // Hai kỳ chồng ngày thì phiếu xuất không biết trừ tiền vào kỳ nào.
+            var overlap = periods.FirstOrDefault(p => p.StartDate <= period.EndDate && p.EndDate >= period.StartDate);
+
+            if (overlap is not null)
+            {
+                throw new BusinessRuleException(
+                    RequisitionErrors.BudgetPeriodOverlap,
+                    $"Budget period {period.Code} overlaps existing period {overlap.Code}.");
+            }
+
+            period.Id = await _budgets.InsertPeriodAsync(period, innerCt);
+
+            await _audit.LogAsync(
+                AuditActions.PeriodOpen, AuditEntityTypes.BudgetPeriod, period.Id,
+                newValue: new { period.Code, period.StartDate, period.EndDate },
+                description: $"Opened budget period {period.Code}",
+                cancellationToken: innerCt);
+
+            await InsertAllocationsAsync(period, request.Allocations, innerCt);
+
+            return ToDto(period);
+        }, cancellationToken: ct);
+
+    /// <summary>Cấp ngân sách cho phòng còn thiếu trong kỳ đã mở. Phòng đã có thì phải dùng điều chỉnh.</summary>
+    public Task<BudgetPeriodDto> AllocateAsync(
+        int periodId, AllocateBudgetRequest request, CancellationToken ct = default) =>
+        _uow.ExecuteInTransactionAsync(async innerCt =>
+        {
+            var period = (await _budgets.GetPeriodsForUpdateAsync(innerCt)).FirstOrDefault(p => p.Id == periodId)
+                         ?? throw new NotFoundException(
+                             RequisitionErrors.BudgetNotConfigured, "Budget period not found.");
+
+            if (!period.IsOpen)
+            {
+                throw new BusinessRuleException(
+                    RequisitionErrors.BudgetPeriodClosed,
+                    $"Budget period {period.Code} is closed; no new transactions are allowed.");
+            }
+
+            await InsertAllocationsAsync(period, request.Allocations, innerCt);
+
+            return ToDto(period);
+        }, cancellationToken: ct);
+
     /// <summary>Kế toán điều chỉnh ngân sách, cộng hoặc trừ.</summary>
     public async Task<DepartmentBudgetDto> AdjustAsync(
         AdjustBudgetRequest request, CancellationToken ct = default)
@@ -549,6 +619,35 @@ public sealed class BudgetService
     }
 
     // ----------------------------------------------------------------- nội bộ --
+
+    private async Task InsertAllocationsAsync(
+        BudgetPeriod period, IReadOnlyList<BudgetAllocationInput> allocations, CancellationToken ct)
+    {
+        foreach (var allocation in allocations)
+        {
+            if (await _budgets.GetAsync(allocation.DepartmentId, period.Id, ct) is { } existing)
+            {
+                throw new ConflictException(
+                    ErrorCodes.Conflict,
+                    $"Department {existing.DepartmentCode} already has a budget in {period.Code}; use an adjustment instead.");
+            }
+
+            var id = await _budgets.InsertAllocationAsync(allocation.DepartmentId, period.Id, allocation.Amount, ct);
+
+            if (id == 0)
+            {
+                throw new BusinessRuleException(
+                    ErrorCodes.ValidationFailed,
+                    $"Department #{allocation.DepartmentId} does not exist or is inactive.");
+            }
+
+            await _audit.LogAsync(
+                AuditActions.Create, AuditEntityTypes.DepartmentBudget, id,
+                newValue: new { period = period.Code, allocation.DepartmentId, allocation.Amount },
+                description: $"Allocated initial budget for {period.Code}",
+                cancellationToken: ct);
+        }
+    }
 
     /// <summary>
     /// Admin, Kế toán, PM và GPS được xem ngân sách toàn nhà máy.

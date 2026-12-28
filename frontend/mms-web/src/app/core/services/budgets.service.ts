@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AdjustBudgetRequest,
+  BudgetAllocation,
   BudgetReconciliation,
   BudgetTopUpRequestInput,
   BudgetTopUpRequestResult,
@@ -12,6 +13,7 @@ import {
   CreateWbsCodeRequest,
   DepartmentBudget,
   MonthlyBudgetCheckRow,
+  OpenBudgetPeriodRequest,
   WbsCodeItem,
   WbsUsageTraceRow,
 } from '../models/budget.models';
@@ -30,6 +32,15 @@ export class BudgetsService {
 
   getCurrentPeriod(): Observable<BudgetPeriod> {
     return this.http.get<BudgetPeriod>(`${this.baseUrl}/periods/current`);
+  }
+
+  openPeriod(request: OpenBudgetPeriodRequest): Observable<BudgetPeriod> {
+    return this.http.post<BudgetPeriod>(`${this.baseUrl}/periods`, request);
+  }
+
+  /** Cấp ngân sách cho phòng còn thiếu trong kỳ đã mở. */
+  allocate(periodId: number, allocations: BudgetAllocation[]): Observable<BudgetPeriod> {
+    return this.http.post<BudgetPeriod>(`${this.baseUrl}/periods/${periodId}/allocations`, { allocations });
   }
 
   search(

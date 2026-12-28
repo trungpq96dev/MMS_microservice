@@ -68,6 +68,17 @@ export interface AdjustBudgetRequest {
   reason: string;
 }
 
+/** Ngân sách gốc cấp cho một phòng ban trong một kỳ. */
+export interface BudgetAllocation {
+  departmentId: number;
+  amount: number;
+}
+
+export interface OpenBudgetPeriodRequest {
+  year: number;
+  allocations: BudgetAllocation[];
+}
+
 export interface CostCenterItem {
   id: number;
   code: string;

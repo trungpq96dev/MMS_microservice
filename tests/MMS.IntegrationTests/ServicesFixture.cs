@@ -88,6 +88,43 @@ public sealed class ServicesFixture : IAsyncLifetime
             && await ReadyAsync(NotificationDb)
             // Chưa có bản sao quyền thì mọi request vào Reporting đều bị 403.
             && await ScalarAsync(ReportingDb, "SELECT COUNT(1) FROM dbo.RolePermissionReplicas") == 10);
+
+        // Dữ liệu mẫu chỉ có FY2026. Sang năm khác thì mở kỳ như kế toán vẫn làm.
+        await BudgetPeriodAsync(DateTime.UtcNow.Year);
+    }
+
+    /// <summary>Id kỳ ngân sách của một năm; chưa có thì mở qua API với mức cấp như năm 2026.</summary>
+    public async Task<int> BudgetPeriodAsync(int year)
+    {
+        const string find = "SELECT ISNULL(MAX(Id), 0) FROM dbo.BudgetPeriods WHERE Code = @code";
+        var code = $"FY{year}";
+
+        if (await ScalarAsync(RequisitionDb, find, new { code }) == 0)
+        {
+            var accounting = await ClientAsync(Requisition, "accounting");
+            var response   = await accounting.PostAsJsonAsync("/api/budgets/periods", new
+            {
+                year,
+                allocations = new[]
+                {
+                    new { departmentId = 1, amount = 100_000_000 }, new { departmentId = 2, amount = 80_000_000 },
+                    new { departmentId = 3, amount = 120_000_000 }, new { departmentId = 4, amount = 50_000_000 }
+                }
+            });
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        }
+
+        return await ScalarAsync(RequisitionDb, find, new { code });
+    }
+
+    /// <summary>Requisition thứ hai trên cùng database, nhưng đồng hồ đứng ở thời điểm cho trước.</summary>
+    public WebApplicationFactory<BudgetService> RequisitionAt(DateTime utcNow) =>
+        Requisition.WithWebHostBuilder(b => b.ConfigureServices(
+            s => s.AddSingleton<IDateTimeProvider>(new FixedClock(utcNow))));
+
+    private sealed class FixedClock(DateTime utcNow) : IDateTimeProvider
+    {
+        public DateTime UtcNow => utcNow;
     }
 
     private async Task<bool> ReadyAsync(string database) =>

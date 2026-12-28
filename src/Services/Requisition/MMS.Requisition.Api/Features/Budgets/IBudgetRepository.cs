@@ -8,6 +8,18 @@ public interface IBudgetRepository
 
     Task<IReadOnlyList<BudgetPeriod>> GetPeriodsAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// Đọc mọi kỳ và giữ khóa tới hết transaction, để việc mở kỳ và cấp ngân sách
+    /// phải xếp hàng. Bắt buộc gọi trong transaction đang mở.
+    /// </summary>
+    Task<IReadOnlyList<BudgetPeriod>> GetPeriodsForUpdateAsync(CancellationToken ct = default);
+
+    Task<int> InsertPeriodAsync(BudgetPeriod period, CancellationToken ct = default);
+
+    /// <summary>Trả về Id dòng ngân sách; 0 khi phòng ban không có hoặc đã ngừng dùng.</summary>
+    Task<int> InsertAllocationAsync(
+        int departmentId, int periodId, decimal amount, CancellationToken ct = default);
+
     Task<PagedResult<DepartmentBudget>> SearchAsync(
         PagedQuery query, int? periodId, int? departmentId, CancellationToken ct = default);
 

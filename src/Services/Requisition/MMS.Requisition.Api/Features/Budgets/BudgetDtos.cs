@@ -75,6 +75,15 @@ public sealed record AdjustBudgetRequest(
     decimal Amount,
     string Reason);
 
+/// <summary>Ngân sách gốc cấp cho một phòng ban trong một kỳ.</summary>
+public sealed record BudgetAllocationInput(int DepartmentId, decimal Amount);
+
+/// <summary>Mở kỳ ngân sách của một năm. Phòng không có trong danh sách thì chưa được cấp.</summary>
+public sealed record OpenBudgetPeriodRequest(int Year, IReadOnlyList<BudgetAllocationInput> Allocations);
+
+/// <summary>Cấp ngân sách cho phòng còn thiếu trong một kỳ đã mở.</summary>
+public sealed record AllocateBudgetRequest(IReadOnlyList<BudgetAllocationInput> Allocations);
+
 public sealed record CostCenterDto(
     int Id,
     string Code,

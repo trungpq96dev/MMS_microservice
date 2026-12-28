@@ -52,7 +52,7 @@ Mỗi bước có phần **Làm** và phần **Nói**. Phần Nói trả lời c
 
 **Làm:** Mở **Audit Logs**: việc của nhiều service nằm chung một chỗ, đúng tên người làm. Với Docker, mở Jaeger xem một thao tác đi qua nhiều service.
 
-**Nói:** Có 76 test tích hợp chạy bảy service thật, và thử tải trên Kubernetes trong lúc đang cập nhật phiên bản, xong thì đối chiếu sổ kho và sổ ngân sách.
+**Nói:** Có 80 test tích hợp chạy bảy service thật, và thử tải trên Kubernetes trong lúc đang cập nhật phiên bản, xong thì đối chiếu sổ kho và sổ ngân sách.
 
 ## Câu hỏi hay gặp
 

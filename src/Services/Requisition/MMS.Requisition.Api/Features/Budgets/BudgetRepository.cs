@@ -18,6 +18,21 @@ public sealed class BudgetRepository : IBudgetRepository
         (await _uow.QuerySpAsync<BudgetPeriod>(
             "dbo.usp_Budgets_GetPeriods", cancellationToken: ct)).ToList();
 
+    public async Task<IReadOnlyList<BudgetPeriod>> GetPeriodsForUpdateAsync(CancellationToken ct = default) =>
+        (await _uow.QuerySpAsync<BudgetPeriod>(
+            "dbo.usp_Budgets_GetPeriodsForUpdate", cancellationToken: ct)).ToList();
+
+    public Task<int> InsertPeriodAsync(BudgetPeriod period, CancellationToken ct = default) =>
+        _uow.ExecuteScalarSpAsync<int>(
+            "dbo.usp_Budgets_InsertPeriod",
+            new { period.Code, period.Name, period.StartDate, period.EndDate }, ct);
+
+    public Task<int> InsertAllocationAsync(
+        int departmentId, int periodId, decimal amount, CancellationToken ct = default) =>
+        _uow.ExecuteScalarSpAsync<int>(
+            "dbo.usp_Budgets_InsertAllocation",
+            new { DepartmentId = departmentId, PeriodId = periodId, BudgetAmount = amount }, ct);
+
     public async Task<PagedResult<DepartmentBudget>> SearchAsync(
         PagedQuery query, int? periodId, int? departmentId, CancellationToken ct = default)
     {

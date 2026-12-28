@@ -124,12 +124,13 @@ Giao diện dựa vào `code`, không dựa vào câu chữ.
 | `BUDGET_INSUFFICIENT` | 422 | Requisition |
 | `BUDGET_NOT_CONFIGURED` | 404, 422 | Requisition |
 | `BUDGET_PERIOD_CLOSED` | 422 | Requisition |
+| `BUDGET_PERIOD_OVERLAP` | 422 | Requisition |
 | `BUSINESS_RULE` | 422 | Warehouse |
 | `CLAIM_EXPIRED` | 409 | Warehouse |
 | `CONCURRENCY_CONFLICT` | 409 | Identity, MasterData, Requisition, Warehouse, Procurement |
 | `CONFLICT` | 409 | Requisition, Warehouse |
 | `DEPARTMENT_MISMATCH` | 403, 422 | Requisition, Warehouse, Procurement |
-| `DUPLICATE_CODE` | 422 | Identity, MasterData, Warehouse, Procurement |
+| `DUPLICATE_CODE` | 422 | Identity, MasterData, Requisition, Warehouse, Procurement |
 | `EMAIL_ALREADY_SENT` | 422 | Notification |
 | `EXCEEDS_ORDERED` | 422 | Warehouse |
 | `EXCEEDS_REQUESTED` | 422 | Warehouse |

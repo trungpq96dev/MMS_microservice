@@ -363,6 +363,51 @@ BEGIN
 END
 GO
 
+/* Khóa danh sách kỳ tới hết transaction: hai người cùng mở kỳ hoặc cùng cấp ngân
+   sách thì người sau phải chờ, nên không ai thấy "chưa có" rồi cùng chèn. */
+CREATE OR ALTER PROCEDURE dbo.usp_Budgets_GetPeriodsForUpdate
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT Id, Code, Name, StartDate, EndDate, Status, CreatedAt
+    FROM   dbo.BudgetPeriods WITH (UPDLOCK, HOLDLOCK)
+    ORDER BY StartDate DESC;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_Budgets_InsertPeriod
+    @Code      NVARCHAR(32),
+    @Name      NVARCHAR(128),
+    @StartDate DATE,
+    @EndDate   DATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO dbo.BudgetPeriods (Code, Name, StartDate, EndDate, Status)
+    OUTPUT INSERTED.Id
+    VALUES (@Code, @Name, @StartDate, @EndDate, N'Open');
+END
+GO
+
+/* Không trả dòng nào khi phòng ban không có hoặc đã ngừng dùng. */
+CREATE OR ALTER PROCEDURE dbo.usp_Budgets_InsertAllocation
+    @DepartmentId INT,
+    @PeriodId     INT,
+    @BudgetAmount DECIMAL(18,2)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO dbo.DepartmentBudgets (DepartmentId, BudgetPeriodId, BudgetAmount)
+    OUTPUT INSERTED.Id
+    SELECT d.Id, @PeriodId, @BudgetAmount
+    FROM   dbo.DepartmentReplicas d
+    WHERE  d.Id = @DepartmentId AND d.IsActive = 1;
+END
+GO
+
 CREATE OR ALTER PROCEDURE dbo.usp_Budgets_HasTransaction
     @IssueRequestId  INT,
     @TransactionType NVARCHAR(16)

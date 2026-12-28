@@ -35,6 +35,26 @@ public sealed class BudgetsController : ApiControllerBase
             period.Id, period.Code, period.Name, period.StartDate, period.EndDate, period.Status));
     }
 
+    /// <summary>Mở kỳ ngân sách cho một năm, kèm ngân sách gốc của từng phòng.</summary>
+    [HttpPost("periods")]
+    [Authorize(Policy = Policies.BudgetAdjust)]
+    [ProducesResponseType(typeof(BudgetPeriodDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<BudgetPeriodDto>> OpenPeriodAsync(
+        [FromBody] OpenBudgetPeriodRequest request, CancellationToken cancellationToken) =>
+        Ok(await _budgets.OpenPeriodAsync(request, cancellationToken));
+
+    /// <summary>Cấp ngân sách cho phòng còn thiếu trong kỳ đã mở.</summary>
+    [HttpPost("periods/{periodId:int}/allocations")]
+    [Authorize(Policy = Policies.BudgetAdjust)]
+    [ProducesResponseType(typeof(BudgetPeriodDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<BudgetPeriodDto>> AllocateAsync(
+        int periodId, [FromBody] AllocateBudgetRequest request, CancellationToken cancellationToken) =>
+        Ok(await _budgets.AllocateAsync(periodId, request, cancellationToken));
+
     /// <summary>Số dư ngân sách các phòng ban, đủ sáu con số của spec 4.2.</summary>
     [HttpGet]
     [Authorize(Policy = Policies.BudgetRead)]

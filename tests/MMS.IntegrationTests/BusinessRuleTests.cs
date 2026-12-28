@@ -610,7 +610,7 @@ public sealed class BusinessRuleTests(ServicesFixture fx)
     {
         var accounting = await Req("accounting");
         object Adjust(decimal amount, string reason) => new { departmentId = 4, budgetPeriodId = 1, amount, reason };
-        Task<decimal> Available() => fx.DecimalAsync(fx.RequisitionDb, "SELECT AvailableAmount FROM dbo.DepartmentBudgets WHERE DepartmentId = 4");
+        Task<decimal> Available() => fx.DecimalAsync(fx.RequisitionDb, "SELECT AvailableAmount FROM dbo.DepartmentBudgets WHERE DepartmentId = 4 AND BudgetPeriodId = 1");
         var before = await Available();
 
         await Fails(Post(accounting, "budgets/adjustments", Adjust(0, "x")), "VALIDATION_FAILED");
@@ -621,6 +621,85 @@ public sealed class BusinessRuleTests(ServicesFixture fx)
         await Ok(Post(accounting, "budgets/adjustments", Adjust(1000, "Bổ sung")));
         await Ok(Post(accounting, "budgets/adjustments", Adjust(-1000, "Trả lại")));
         Assert.Equal(before, await Available());
+    }
+
+    private static object Allocate(params (int Department, decimal Amount)[] rows) =>
+        rows.Select(r => new { departmentId = r.Department, amount = r.Amount }).ToArray();
+
+    private static async Task AllMatched(HttpClient accounting, int period, int departments)
+    {
+        var rows = (await Ok(accounting.GetAsync($"/api/budgets/reconciliation?periodId={period}"))).EnumerateArray().ToList();
+        Assert.Equal(departments, rows.Count);
+        Assert.All(rows, row => Assert.True(row.GetProperty("isMatched").GetBoolean(), row.ToString()));
+    }
+
+    [Theory]
+    [InlineData("2027-01-01T00:00:00Z")]
+    [InlineData("2027-12-31T23:59:59Z")]
+    public async Task FIN_06_Phieu_nam_2027_gan_dung_ky_2027_va_khong_dung_tien_2026(string now)
+    {
+        var period = await fx.BudgetPeriodAsync(2027);
+        await using var service = fx.RequisitionAt(DateTime.Parse(now).ToUniversalTime());
+        var accounting = await fx.ClientAsync(service, "accounting");
+        Task<decimal> ReservedIn(int id) => fx.DecimalAsync(fx.RequisitionDb,
+            "SELECT ReservedAmount FROM dbo.DepartmentBudgets WHERE DepartmentId = 1 AND BudgetPeriodId = @id", new { id });
+        var (before2026, before2027) = (await ReservedIn(1), await ReservedIn(period));
+
+        var requester = await fx.ClientAsync(service, "requester");
+        var created   = await Ok(Post(requester, "issue-requests", Request(Bearing, 2)));
+        var id        = created.GetProperty("id").GetInt32();
+        Assert.Equal(period, created.GetProperty("budgetPeriodId").GetInt32());
+        Assert.Equal("FY2027", (await Ok(accounting.GetAsync("/api/budgets/periods/current"))).GetProperty("code").GetString());
+
+        await Ok(Post(requester, $"issue-requests/{id}/submit"));
+        await Ok(Post(await fx.ClientAsync(service, "leader"), $"issue-requests/{id}/leader-approve"));
+        Assert.Equal(before2027 + 200_000, await ReservedIn(period));
+        await AllMatched(accounting, period, 4);
+
+        await Ok(Post(await fx.ClientAsync(service, "gps"), $"issue-requests/{id}/gps-reject", new { reason = "Test", comment = "Test" }));
+        Assert.Equal(before2027, await ReservedIn(period));
+        Assert.Equal(before2026, await ReservedIn(1));
+        await AllMatched(accounting, period, 4);
+    }
+
+    [Fact]
+    public async Task FIN_07_Chua_co_ky_thi_khong_lap_duoc_phieu_mo_ky_xong_thi_lap_duoc()
+    {
+        await using var service = fx.RequisitionAt(new DateTime(2043, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var requester  = await fx.ClientAsync(service, "requester");
+        var accounting = await fx.ClientAsync(service, "accounting");
+        await Fails(Post(requester, "issue-requests", Request(Bearing, 1)), "BUDGET_NOT_CONFIGURED");
+
+        // Hai người bấm mở kỳ cùng lúc: chỉ một kỳ được tạo.
+        var body    = new { year = 2043, allocations = Allocate((1, 1_000_000)) };
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Post(accounting, "budgets/periods", body)));
+        Assert.Single(results, r => r.IsSuccessStatusCode);
+        Assert.DoesNotContain(results, r => (int)r.StatusCode >= 500);
+
+        var period = await fx.BudgetPeriodAsync(2043);
+        Assert.Equal(period, (await Ok(Post(requester, "issue-requests", Request(Bearing, 1)))).GetProperty("budgetPeriodId").GetInt32());
+
+        // Phòng 5 được cấp sau; phòng đã có thì phải dùng điều chỉnh.
+        await Ok(Post(accounting, $"budgets/periods/{period}/allocations", new { allocations = Allocate((5, 2_000_000)) }));
+        await Fails(Post(accounting, $"budgets/periods/{period}/allocations", new { allocations = Allocate((6, 1), (1, 1)) }), "CONFLICT");
+        await AllMatched(accounting, period, 2);
+    }
+
+    [Fact]
+    public async Task FIN_08_Mo_ky_sai_thi_bi_tu_choi_va_khong_de_lai_gi()
+    {
+        var accounting = await Req("accounting");
+        object Open(int year, params (int, decimal)[] rows) => new { year, allocations = Allocate(rows) };
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(await Req("leader"), "budgets/periods", Open(2044, (1, 1)))).StatusCode);
+        await Fails(Post(accounting, "budgets/periods", Open(2026, (1, 1))), "DUPLICATE_CODE");
+        await Fails(Post(accounting, "budgets/periods", Open(2044)), "VALIDATION_FAILED");
+        await Fails(Post(accounting, "budgets/periods", Open(2044, (1, 0))), "VALIDATION_FAILED");
+        await Fails(Post(accounting, "budgets/periods", Open(2044, (1, 1), (1, 2))), "VALIDATION_FAILED");
+        await Fails(Post(accounting, "budgets/periods", Open(2044, (1, 1), (999, 1))), "VALIDATION_FAILED");
+        await Fails(Post(accounting, "budgets/periods/999/allocations", new { allocations = Allocate((1, 1)) }), "BUDGET_NOT_CONFIGURED");
+
+        Assert.Equal(0, await fx.ScalarAsync(fx.RequisitionDb, "SELECT COUNT(1) FROM dbo.BudgetPeriods WHERE Code = 'FY2044'"));
     }
 
     private static Task<HttpResponseMessage> ImportAsync(HttpClient client, string period)

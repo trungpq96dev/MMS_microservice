@@ -11,17 +11,29 @@
       </p>
     </div>
 
-    <mat-form-field appearance="outline" class="period" subscriptSizing="dynamic">
-      <mat-label>Budget Period</mat-label>
-      <mat-select [ngModel]="periodId()" (ngModelChange)="onPeriodChange($event)">
-        @for (period of periods(); track period.id) {
-          <mat-option [value]="period.id">
-            {{ period.name }}
-            @if (period.status === 'Closed') { <span class="muted">(closed)</span> }
-          </mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+    <div class="header-actions">
+      @if (canAdjust()) {
+        <button mat-stroked-button type="button" (click)="allocateMissing()" [disabled]="loading() || selectedPeriod()?.status !== 'Open'">
+          <mat-icon>add</mat-icon>
+          Allocate Department
+        </button>
+        <button mat-flat-button type="button" (click)="openPeriod()" [disabled]="loading()">
+          <mat-icon>event</mat-icon>
+          Open Period
+        </button>
+      }
+      <mat-form-field appearance="outline" class="period" subscriptSizing="dynamic">
+        <mat-label>Budget Period</mat-label>
+        <mat-select [ngModel]="periodId()" (ngModelChange)="onPeriodChange($event)">
+          @for (period of periods(); track period.id) {
+            <mat-option [value]="period.id">
+              {{ period.name }}
+              @if (period.status === 'Closed') { <span class="muted">(closed)</span> }
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
   </div>
 
   @if (loading()) {

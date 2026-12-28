@@ -98,6 +98,9 @@ Chạy: `dotnet test tests\MMS.IntegrationTests`. Case **Mới** nằm trong `Bu
 | FIN-03 | P2 | Không tạo trùng kỳ kế toán | Mới | ✅ |
 | FIN-04 | P1 | Còn lệch SAP vượt ngưỡng: không đóng kỳ được | Mới | ✅ |
 | FIN-05 | P1 | Bổ sung ngân sách từ SAP: ghi sổ, hoặc báo thất bại kèm lý do | Có sẵn | ✅ |
+| FIN-06 | P1 | Phiếu lập trong năm 2027 gắn kỳ FY2027, không dùng tiền 2026, đối soát khớp | Mới | ✅ |
+| FIN-07 | P1 | Chưa có kỳ thì không lập được phiếu; mở kỳ xong thì được; bấm mở cùng lúc chỉ tạo một kỳ | Mới | ✅ |
+| FIN-08 | P1 | Mở kỳ trùng, thiếu số tiền, sai phòng hoặc thiếu quyền: từ chối, không để lại gì | Mới | ✅ |
 
 ### A8. Danh mục, thông báo và độ bền giữa các service
 
@@ -168,7 +171,7 @@ Ghi lại số trước và sau của tồn kho và ngân sách ở các bước
 
 ## C. Kết quả ngày 28/12/2026
 
-- **Tự động:** 76/76 test đạt sau khi sửa lỗi (34 test mới, 42 test có sẵn).
+- **Tự động:** 80/80 test đạt sau khi sửa lỗi (38 test mới, 42 test có sẵn).
 - **UAT:** 24 case: lần đầu 16 đạt, 7 đạt một phần, 1 lỗi; sau khi sửa 5 lỗi còn 4 đạt một phần, 0 lỗi. Chạy trên bản Release, database dev của máy.
 - **Kiểm sổ sau khi chạy:** lô, số dư và sổ kho khớp ở mọi vật tư; sổ ngân sách khớp cả 4 phòng.
 

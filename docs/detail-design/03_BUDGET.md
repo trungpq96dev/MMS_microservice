@@ -29,6 +29,12 @@ Quản lý tiền theo phòng ban và kỳ ngân sách. Phiếu xuất giữ ti�
 - Điều chỉnh phải khác 0, có lý do, và không làm khả dụng âm.
 - **Kỳ ngân sách đã đóng** chặn giữ tiền và điều chỉnh mới, nhưng vẫn cho *quyết toán*: hàng đã rời kho thì sổ phải ghi được.
 
+**Mở kỳ mỗi năm**
+
+Kế toán hoặc Admin bấm *Open Period* ở màn Department Budgets, trước ngày 01/01. Kỳ luôn trọn một năm dương lịch (`FY2027`), không trùng và không chồng ngày kỳ khác. Màn hình điền sẵn mức cấp gốc của kỳ gần nhất; không chuyển số dư còn lại sang. Phòng để trống thì cấp sau bằng *Allocate Department*; phòng đã có ngân sách thì chỉ được điều chỉnh.
+
+Ngân sách gốc không ghi sổ cái, chỉ ghi audit. Phiếu lập năm nào giữ tiền kỳ năm đó, kể cả khi duyệt sang năm sau. Ngày tính theo UTC, nên kỳ mới bắt đầu có hiệu lực lúc 07:00 ngày 01/01 giờ Việt Nam.
+
 **Quyết toán khi xuất kho**
 
 Requisition nhận `GoodsIssued` chỉ có số lượng, rồi tự nhân với đơn giá trên phiếu gốc. Hai khoản *đã dùng* và *hoàn lại* cộng lại đúng bằng số đã giữ. Từ lúc kho chốt tới lúc ngân sách đổi mất khoảng một giây.
@@ -51,6 +57,8 @@ Phiếu không chọn WBS thì hệ thống tự gán một mã của phòng. V�
 |---|---|---|---|---|
 | `GET /api/budgets/periods` | Danh sách kỳ ngân sách. | `Budget.Read` | `Budgets.View` | Admin, Requester, Leader, GPS, WarehouseStaff, Accounting, PM, Viewer |
 | `GET /api/budgets/periods/current` | Kỳ ngân sách đang mở cho hôm nay. | `Budget.Read` | `Budgets.View` | Admin, Requester, Leader, GPS, WarehouseStaff, Accounting, PM, Viewer |
+| `POST /api/budgets/periods` | Mở kỳ ngân sách cho một năm, kèm ngân sách gốc của từng phòng. | `Budget.Adjust` | `Budgets.Adjust` | Admin, Accounting |
+| `POST /api/budgets/periods/{periodId}/allocations` | Cấp ngân sách cho phòng còn thiếu trong kỳ đã mở. | `Budget.Adjust` | `Budgets.Adjust` | Admin, Accounting |
 | `GET /api/budgets` | Số dư ngân sách các phòng ban, đủ sáu con số của spec 4.2. | `Budget.Read` | `Budgets.View` | Admin, Requester, Leader, GPS, WarehouseStaff, Accounting, PM, Viewer |
 | `GET /api/budgets/{departmentId}/periods/{periodId}/transactions` | Sổ cái ngân sách của một phòng ban trong một kỳ. | `Budget.Read` | `Budgets.View` | Admin, Requester, Leader, GPS, WarehouseStaff, Accounting, PM, Viewer |
 | `GET /api/budgets/reconciliation` | Đối soát số dư với sổ cái. Mọi dòng phải có isMatched = true; đây là tiêu chí nghiệm thu của Phase 2. | `Budget.Read` | `Budgets.View` | Admin, Requester, Leader, GPS, WarehouseStaff, Accounting, PM, Viewer |
@@ -73,6 +81,59 @@ Kỳ ngân sách đang mở cho hôm nay.
 | HTTP | Mã lỗi | Khi nào |
 |---|---|---|
 | 422 | `BUDGET_NOT_CONFIGURED` | No open budget period is configured for today. |
+
+#### POST /api/budgets/periods
+
+Mở kỳ ngân sách cho một năm, kèm ngân sách gốc của từng phòng.
+
+`OpenBudgetPeriodRequest`
+
+| Trường | Kiểu | Bắt buộc | Kiểm tra ở cửa |
+|---|---|---|---|
+| `year` | `int` | Có | `InclusiveBetween(2000, 2100)` |
+| `allocations` | `IReadOnlyList<BudgetAllocationInput>` | Có | `SetValidator(new BudgetAllocationsValidator())` |
+
+`BudgetAllocationInput`
+
+| Trường | Kiểu | Bắt buộc | Kiểm tra ở cửa |
+|---|---|---|---|
+| `departmentId` | `int` | Có | — |
+| `amount` | `decimal` | Có | — |
+
+| HTTP | Mã lỗi | Khi nào |
+|---|---|---|
+| 409 | `CONFLICT` | Department {DepartmentCode} already has a budget in {Code}; use an adjustment instead. |
+| 422 | `BUDGET_PERIOD_OVERLAP` | Budget period {Code} overlaps existing period {Code}. |
+| 422 | `DUPLICATE_CODE` | Budget period {Code} already exists. |
+| 422 | `VALIDATION_FAILED` | Department #{DepartmentId} does not exist or is inactive. |
+
+Ghi audit: `PeriodOpen`, `Create`.
+
+#### POST /api/budgets/periods/{periodId}/allocations
+
+Cấp ngân sách cho phòng còn thiếu trong kỳ đã mở.
+
+`AllocateBudgetRequest`
+
+| Trường | Kiểu | Bắt buộc | Kiểm tra ở cửa |
+|---|---|---|---|
+| `allocations` | `IReadOnlyList<BudgetAllocationInput>` | Có | `SetValidator(new BudgetAllocationsValidator())` |
+
+`BudgetAllocationInput`
+
+| Trường | Kiểu | Bắt buộc | Kiểm tra ở cửa |
+|---|---|---|---|
+| `departmentId` | `int` | Có | — |
+| `amount` | `decimal` | Có | — |
+
+| HTTP | Mã lỗi | Khi nào |
+|---|---|---|
+| 404 | `BUDGET_NOT_CONFIGURED` | Budget period not found. |
+| 409 | `CONFLICT` | Department {DepartmentCode} already has a budget in {Code}; use an adjustment instead. |
+| 422 | `BUDGET_PERIOD_CLOSED` | Budget period {Code} is closed; no new transactions are allowed. |
+| 422 | `VALIDATION_FAILED` | Department #{DepartmentId} does not exist or is inactive. |
+
+Ghi audit: `Create`.
 
 #### GET /api/budgets/{departmentId}/periods/{periodId}/transactions
 

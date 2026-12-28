@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, formatDate } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,7 +10,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Observable } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { RoleCodes } from '../../../core/models/auth.models';
 import {
@@ -19,10 +19,17 @@ import {
   BudgetTransactionLabels,
   DepartmentBudget,
 } from '../../../core/models/budget.models';
-import { BudgetPeriod } from '../../../core/models/master-data.models';
+import { BudgetPeriod, Department } from '../../../core/models/master-data.models';
+import { PagedResult } from '../../../core/models/paging.models';
 import { toApiError } from '../../../core/services/api-error';
 import { BudgetsService } from '../../../core/services/budgets.service';
 import { NotificationService } from '../../../core/services/notification.service';
+import { OrganizationService } from '../../../core/services/organization.service';
+import {
+  AllocateBudgetDialog,
+  AllocateBudgetDialogData,
+  AllocateBudgetDialogResult,
+} from './allocate-budget-dialog';
 import { AdjustBudgetDialog, AdjustBudgetDialogResult } from './adjust-budget-dialog';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { AutoRowsDirective } from '../../../shared/auto-rows.directive';
@@ -49,6 +56,7 @@ import { AutoRowsDirective } from '../../../shared/auto-rows.directive';
 })
 export class BudgetListPage {
   private readonly budgets = inject(BudgetsService);
+  private readonly organization = inject(OrganizationService);
   private readonly notifications = inject(NotificationService);
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
@@ -86,6 +94,8 @@ export class BudgetListPage {
   readonly canAdjust = computed(() =>
     this.auth.hasAnyRole([RoleCodes.Admin, RoleCodes.Accounting]),
   );
+
+  readonly selectedPeriod = computed(() => this.periods().find((p) => p.id === this.periodId()) ?? null);
 
   readonly isDepartmentScoped = computed(
     () => !this.auth.hasAnyRole([RoleCodes.Admin, RoleCodes.Accounting, RoleCodes.Pm, RoleCodes.Gps]),
@@ -160,6 +170,93 @@ export class BudgetListPage {
       });
   }
 
+  /** Mở kỳ kế tiếp, điền sẵn mức cấp gốc của kỳ gần nhất để kế toán sửa lại. */
+  openPeriod(): void {
+    const latest = this.periods()[0] ?? null;
+
+    forkJoin({
+      departments: this.activeDepartments(),
+      budgets: this.budgets.search({ page: 1, pageSize: 200 }, { periodId: latest?.id }),
+    }).subscribe({
+      next: ({ departments, budgets }) =>
+        this.enterAllocations(
+          {
+            periodCode: null,
+            year: latest ? Number(latest.endDate.slice(0, 4)) + 1 : new Date().getFullYear(),
+            prefilledFrom: latest?.code ?? null,
+            departments: departments.items.map((d) => ({
+              id: d.id,
+              name: d.name,
+              amount: (latest && budgets.items.find((b) => b.departmentId === d.id)?.budgetAmount) || null,
+            })),
+          },
+          (result) => this.budgets.openPeriod(result),
+          'Opened budget period',
+        ),
+      error: (error: unknown) => this.notifications.error(toApiError(error).message),
+    });
+  }
+
+  /** Cấp bù cho phòng chưa có ngân sách trong kỳ đang xem. */
+  allocateMissing(): void {
+    const period = this.selectedPeriod();
+
+    if (!period) {
+      return;
+    }
+
+    this.activeDepartments().subscribe({
+      next: (departments) => {
+        const missing = departments.items.filter((d) => !this.rows().some((r) => r.departmentId === d.id));
+
+        if (missing.length === 0) {
+          this.notifications.success(`Every department already has a budget in ${period.code}.`);
+          return;
+        }
+
+        this.enterAllocations(
+          {
+            periodCode: period.code,
+            year: Number(period.startDate.slice(0, 4)),
+            prefilledFrom: null,
+            departments: missing.map((d) => ({ id: d.id, name: d.name, amount: null })),
+          },
+          (result) => this.budgets.allocate(period.id, result.allocations),
+          'Allocated budgets for',
+        );
+      },
+      error: (error: unknown) => this.notifications.error(toApiError(error).message),
+    });
+  }
+
+  private activeDepartments(): Observable<PagedResult<Department>> {
+    return this.organization.searchDepartments({ page: 1, pageSize: 200, isActive: true });
+  }
+
+  private enterAllocations(
+    data: AllocateBudgetDialogData,
+    save: (result: AllocateBudgetDialogResult) => Observable<BudgetPeriod>,
+    done: string,
+  ): void {
+    this.dialog
+      .open(AllocateBudgetDialog, { data, autoFocus: 'dialog' })
+      .afterClosed()
+      .subscribe((result: AllocateBudgetDialogResult | undefined) => {
+        if (!result) {
+          return;
+        }
+
+        save(result).subscribe({
+          next: (period) => {
+            this.notifications.success(`${done} ${period.code}.`);
+            this.selected.set(null);
+            this.loadPeriods(period.id);
+          },
+          error: (error: unknown) => this.notifications.error(toApiError(error).message),
+        });
+      });
+  }
+
   matchFor(row: DepartmentBudget): BudgetReconciliation | undefined {
     return this.reconciliation().find((r) => r.departmentBudgetId === row.id);
   }
@@ -219,11 +316,14 @@ export class BudgetListPage {
       });
   }
 
-  private loadPeriods(): void {
+  private loadPeriods(selectId?: number): void {
     this.budgets.getPeriods().subscribe({
       next: (periods) => {
         this.periods.set(periods);
-        this.periodId.set(periods.find((p) => p.status === 'Open')?.id ?? periods[0]?.id ?? null);
+        // Kỳ năm sau có thể mở sẵn từ trước, nên mặc định là kỳ mới nhất đã bắt đầu.
+        const today = formatDate(new Date(), 'yyyy-MM-dd', 'en-US');
+        const current = periods.find((p) => p.status === 'Open' && p.startDate <= today);
+        this.periodId.set(selectId ?? current?.id ?? periods[0]?.id ?? null);
         this.load();
       },
       error: (error: unknown) => {
